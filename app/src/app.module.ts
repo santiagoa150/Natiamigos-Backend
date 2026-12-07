@@ -6,6 +6,7 @@ import { EnvSchema } from './env.schema';
 import { resolve } from 'path';
 import { AuthModule } from './context/auth/auth.module';
 import { UserModule } from './context/user/user.module';
+import { SystemModuleModule } from './context/system-module/system-module.module';
 
 @Module({
     imports: [
@@ -27,6 +28,7 @@ import { UserModule } from './context/user/user.module';
         }),
         AuthModule,
         UserModule,
+        SystemModuleModule,
     ],
     controllers: [],
     providers: [],
