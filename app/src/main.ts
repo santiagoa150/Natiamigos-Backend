@@ -4,6 +4,7 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { NestExceptionFilter, RequestContextLogger } from '../../lib/shared/src/index';
 import * as process from 'node:process';
+import cookieParser from 'cookie-parser';
 
 /**
  * Bootstrap function to initialize the application.
@@ -14,7 +15,11 @@ async function bootstrap(): Promise<[number, string, Logger]> {
 
     const app = await NestFactory.create(AppModule);
     app.useLogger(new RequestContextLogger());
-    app.enableCors();
+    app.use(cookieParser());
+    app.enableCors({
+        origin: process.env.CORS_ORIGIN!.split(',').map((origin) => origin.trim()),
+        credentials: true,
+    });
     app.setGlobalPrefix(process.env.APP_GLOBAL_PREFIX!);
     app.useGlobalFilters(new NestExceptionFilter());
     app.useGlobalPipes(new ValidationPipe({ transform: true }));
@@ -22,7 +27,7 @@ async function bootstrap(): Promise<[number, string, Logger]> {
     /**
      * Setup Swagger documentation for the application.
      */
-    const swaggerBuilder = new DocumentBuilder().setTitle(process.env.SWAGGER_TITLE!).build();
+    const swaggerBuilder = new DocumentBuilder().setTitle(process.env.SWAGGER_TITLE!).addBearerAuth().build();
     const swaggerDocument = SwaggerModule.createDocument(app, swaggerBuilder);
     SwaggerModule.setup(swaggerPath, app, swaggerDocument);
 

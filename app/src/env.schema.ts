@@ -6,6 +6,7 @@ import * as Joi from 'joi';
 export const EnvSchema = Joi.object({
     APP_PORT: Joi.number().port(),
     APP_GLOBAL_PREFIX: Joi.string(),
+    CORS_ORIGIN: Joi.string(),
     SWAGGER_TITLE: Joi.string(),
     SWAGGER_PATH: Joi.string(),
     POSTGRES_URI: Joi.string().uri({ scheme: ['postgres', 'postgresql'] }),
@@ -16,6 +17,7 @@ export const EnvSchema = Joi.object({
     JWT_REFRESH_TOKEN_SECRET: Joi.string().min(32),
     JWT_ACCESS_TOKEN_EXPIRATION: Joi.string(),
     JWT_REFRESH_TOKEN_EXPIRATION: Joi.string(),
+    AUTH_COOKIE_SECURE: Joi.boolean(),
 })
     .options({ presence: 'required' })
     .required();

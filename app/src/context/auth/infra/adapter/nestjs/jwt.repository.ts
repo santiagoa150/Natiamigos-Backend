@@ -53,6 +53,19 @@ export class NestJwtRepository implements TokenRepository {
     }
 
     /**
+     * @inheritDoc
+     */
+    public async verifyAccessToken(accessToken: string): Promise<TokenPayload> {
+        try {
+            return await this._jwtService.verifyAsync<TokenPayload>(accessToken, {
+                secret: this._configService.get<string>('JWT_ACCESS_TOKEN_SECRET'),
+            });
+        } catch (error) {
+            throw new Exception(AuthErrorMessages.invalidAccessToken(), HttpStatus.UNAUTHORIZED, error);
+        }
+    }
+
+    /**
      * Signs a token with the secret and expiration read from the given environment variable names.
      * @param payload - The data to encode into the token.
      * @param secretKey - The environment variable name holding the signing secret.

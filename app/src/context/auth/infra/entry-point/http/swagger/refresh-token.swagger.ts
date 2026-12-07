@@ -1,6 +1,6 @@
 import { applyDecorators, HttpStatus } from '@nestjs/common';
 import {
-    ApiBody,
+    ApiCookieAuth,
     ApiExtraModels,
     ApiOkResponse,
     ApiOperation,
@@ -9,7 +9,7 @@ import {
 } from '@nestjs/swagger';
 import { ExceptionResponse } from '@shared/infra/adapter/nestjs/exception.response';
 import { AuthErrorMessages } from '../../../../domain/error/auth-error.constant';
-import { RefreshTokenRequest } from '../request/refresh-token.request';
+import { REFRESH_TOKEN_COOKIE } from '../../../adapter/nestjs/refresh-token.cookie';
 import { RefreshTokenResponse } from '../response/refresh-token.response';
 
 /**
@@ -18,11 +18,14 @@ import { RefreshTokenResponse } from '../response/refresh-token.response';
 export function ApiRefreshToken(): MethodDecorator {
     return applyDecorators(
         ApiExtraModels(ExceptionResponse),
-        ApiOperation({ summary: 'Issues a new access token from a valid refresh token.' }),
-        ApiBody({ type: RefreshTokenRequest }),
+        ApiOperation({
+            summary: 'Issues a new access token.',
+            description: `Reads the refresh token from the httpOnly "${REFRESH_TOKEN_COOKIE}" cookie set at login.`,
+        }),
+        ApiCookieAuth(REFRESH_TOKEN_COOKIE),
         ApiOkResponse({ description: 'A new access token was issued successfully.', type: RefreshTokenResponse }),
         ApiUnauthorizedResponse({
-            description: 'The provided refresh token is not valid or has expired.',
+            description: 'The refresh token cookie is missing, not valid or has expired.',
             schema: {
                 allOf: [
                     { $ref: getSchemaPath(ExceptionResponse) },

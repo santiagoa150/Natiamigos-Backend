@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 
 /**
  * LoginResponse represents the HTTP response body returned after a successful login.
+ * The refresh token is not part of the body: it is set as an httpOnly cookie.
  */
 export class LoginResponse {
     @ApiProperty({
@@ -9,10 +10,4 @@ export class LoginResponse {
         example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMifQ.abc123',
     })
     accessToken!: string;
-
-    @ApiProperty({
-        description: 'The refresh token used to obtain a new access token once it expires.',
-        example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMifQ.def456',
-    })
-    refreshToken!: string;
 }

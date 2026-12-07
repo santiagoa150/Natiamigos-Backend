@@ -40,4 +40,11 @@ export interface TokenRepository {
      * @returns The decoded token payload.
      */
     verifyRefreshToken(refreshToken: string): Promise<TokenPayload>;
+
+    /**
+     * Verifies an access token and returns its decoded payload.
+     * @param accessToken - The access token to verify.
+     * @returns The decoded token payload.
+     */
+    verifyAccessToken(accessToken: string): Promise<TokenPayload>;
 }

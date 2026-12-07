@@ -5,12 +5,14 @@ import {
     ApiInternalServerErrorResponse,
     ApiOkResponse,
     ApiOperation,
+    ApiTooManyRequestsResponse,
     ApiUnauthorizedResponse,
     getSchemaPath,
 } from '@nestjs/swagger';
 import { ExceptionResponse } from '@shared/infra/adapter/nestjs/exception.response';
 import { SharedErrorMessages } from '@shared/domain/error/shared-error.constant';
 import { AuthErrorMessages } from '../../../../domain/error/auth-error.constant';
+import { REFRESH_TOKEN_COOKIE } from '../../../adapter/nestjs/refresh-token.cookie';
 import { LoginRequest } from '../request/login.request';
 import { LoginResponse } from '../response/login.response';
 
@@ -20,7 +22,10 @@ import { LoginResponse } from '../response/login.response';
 export function ApiLogin(): MethodDecorator {
     return applyDecorators(
         ApiExtraModels(ExceptionResponse),
-        ApiOperation({ summary: 'Logs in a user, returning a new pair of access and refresh tokens.' }),
+        ApiOperation({
+            summary: 'Logs in a user.',
+            description: `Returns the access token in the body and sets the refresh token in the httpOnly "${REFRESH_TOKEN_COOKIE}" cookie.`,
+        }),
         ApiBody({ type: LoginRequest }),
         ApiOkResponse({ description: 'The user was logged in successfully.', type: LoginResponse }),
         ApiUnauthorizedResponse({
@@ -32,6 +37,20 @@ export function ApiLogin(): MethodDecorator {
                         properties: {
                             statusCode: { example: HttpStatus.UNAUTHORIZED },
                             message: { example: AuthErrorMessages.invalidCredentials() },
+                        },
+                    },
+                ],
+            },
+        }),
+        ApiTooManyRequestsResponse({
+            description: 'Too many login attempts in a short period of time.',
+            schema: {
+                allOf: [
+                    { $ref: getSchemaPath(ExceptionResponse) },
+                    {
+                        properties: {
+                            statusCode: { example: HttpStatus.TOO_MANY_REQUESTS },
+                            message: { example: AuthErrorMessages.tooManyRequests() },
                         },
                     },
                 ],
