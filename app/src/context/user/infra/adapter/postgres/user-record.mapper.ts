@@ -1,5 +1,5 @@
 import { User } from '../../../domain/user';
-import { UserRecord } from './user.schema';
+import { UserRecord } from './user.entity';
 
 /**
  * UserRecordMapper converts between the User domain entity and its UserRecord persistence representation.
@@ -20,12 +20,12 @@ export class UserRecordMapper {
      * @returns The resulting UserRecord.
      */
     public normalize(domain: User): UserRecord {
-        return {
-            id: domain.id.toString(),
-            name: domain.name.toString(),
-            email: domain.email.toString(),
-            password: domain.password.toString(),
-            status: domain.status.toString(),
-        };
+        const record = new UserRecord();
+        record.id = domain.id.toString();
+        record.name = domain.name.toString();
+        record.email = domain.email.toString();
+        record.password = domain.password.toString();
+        record.status = domain.status.toString();
+        return record;
     }
 }
