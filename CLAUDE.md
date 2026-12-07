@@ -39,7 +39,8 @@ Detalle en [ARCHITECTURE.md](ARCHITECTURE.md).
 - **HTTP:** DTOs con `class-validator` en `request/`, respuestas en `response/`, decoradores Swagger en `swagger/` (un `Api<Accion>()` por endpoint).
 - **Configuración:** toda variable de entorno nueva se agrega a `env.schema.ts` (Joi) y a `.env.example`.
 - **Estilo:** Prettier (4 espacios, comillas simples, 120 columnas, **LF**) y ESLint. JSDoc en clases y métodos públicos. Imports compartidos con `@shared/...`.
-- **Producción:** `POSTGRES_SYNCHRONIZE` solo para desarrollo local; en producción usar migraciones.
+- **Esquema de BD = migraciones.** Nunca `synchronize`. Todo cambio de esquema es una migración en `app/src/database/migrations/` (`yarn migration:generate app/src/database/migrations/<Nombre>` tras cambiar las entidades; revisar el SQL generado). Se aplican al arrancar si `POSTGRES_MIGRATIONS_RUN=true`, con `yarn migration:run`, o con la tarea de VS Code `db: up`. Una migración ya aplicada no se edita: los cambios van en una nueva.
+- **Datos de referencia en migraciones, no en seeders.** Los datos de los que depende el código (roles, módulos y sus permisos, catálogos) se insertan en migraciones idempotentes (`INSERT ... ON CONFLICT DO NOTHING`) con su `down`. No usar seeders que se ejecuten al arrancar la app (`OnApplicationBootstrap`). Cambiar esos datos (p. ej. dar un módulo a un rol) es otra migración. Los datos de prueba o demo de desarrollo local no van en migraciones.
 
 ## Git
 - Commits en **Conventional Commits** (`feat`, `fix`, `chore`, `refactor`, `docs`, `test`, `build`, `ci`, `perf`, `style`, `revert`), validados por commitlint en el hook `commit-msg`. Ejemplo: `feat(auth): add logout endpoint`.
