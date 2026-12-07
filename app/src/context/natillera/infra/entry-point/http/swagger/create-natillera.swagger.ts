@@ -1,0 +1,133 @@
+import { applyDecorators, HttpStatus } from '@nestjs/common';
+import {
+    ApiBadRequestResponse,
+    ApiBody,
+    ApiConflictResponse,
+    ApiCreatedResponse,
+    ApiExtraModels,
+    ApiInternalServerErrorResponse,
+    ApiOperation,
+    getSchemaPath,
+} from '@nestjs/swagger';
+import { ExceptionResponse } from '@shared/infra/adapter/nestjs/exception.response';
+import { SharedErrorMessages } from '@shared/domain/error/shared-error.constant';
+import { NatilleraErrorMessages } from '../../../../domain/error/natillera-error.constant';
+import { NatilleraStatus } from '../../../../domain/value-object/natillera-status.value-object';
+import { CreateNatilleraRequest } from '../request/create-natillera.request';
+import { NatilleraResponse } from '../response/natillera.response';
+import { ApiNatilleraAccess } from './natillera-access.swagger';
+
+/**
+ * ApiCreateNatillera bundles all the Swagger decorators for the create natillera endpoint.
+ */
+export function ApiCreateNatillera(): MethodDecorator {
+    return applyDecorators(
+        ApiExtraModels(ExceptionResponse),
+        ApiNatilleraAccess(),
+        ApiOperation({
+            summary: 'Starts the natillera of a year, with the terms it is run by. ' + 'Requires the NATILLERA module.',
+        }),
+        ApiBody({ type: CreateNatilleraRequest }),
+        ApiCreatedResponse({ description: 'The natillera was created successfully.', type: NatilleraResponse }),
+        ApiBadRequestResponse({
+            description: 'The provided data is not valid.',
+            content: {
+                'application/json': {
+                    schema: {
+                        allOf: [
+                            { $ref: getSchemaPath(ExceptionResponse) },
+                            { properties: { statusCode: { example: HttpStatus.BAD_REQUEST } } },
+                        ],
+                    },
+                    examples: {
+                        invalidYear: {
+                            summary: 'Invalid year',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.BAD_REQUEST,
+                                message: NatilleraErrorMessages.invalidYear(1999, 2000, 2100),
+                            },
+                        },
+                        invalidStatus: {
+                            summary: 'Invalid status',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.BAD_REQUEST,
+                                message: NatilleraErrorMessages.invalidStatus('CLOSED', Object.values(NatilleraStatus)),
+                            },
+                        },
+                        invalidPercentage: {
+                            summary: 'Invalid percentage',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.BAD_REQUEST,
+                                message: NatilleraErrorMessages.invalidPercentage('loan interest percentage', 120),
+                            },
+                        },
+                        invalidMoney: {
+                            summary: 'Invalid amount',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.BAD_REQUEST,
+                                message: NatilleraErrorMessages.invalidMoney('minimum monthly contribution', -1),
+                            },
+                        },
+                        invalidPenaltyFreeDays: {
+                            summary: 'Invalid penalty-free days',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.BAD_REQUEST,
+                                message: NatilleraErrorMessages.invalidPenaltyFreeDays(40, 31),
+                            },
+                        },
+                    },
+                },
+            },
+        }),
+        ApiConflictResponse({
+            description: 'The natillera of the given year already exists, or another natillera is still active.',
+            content: {
+                'application/json': {
+                    schema: {
+                        allOf: [
+                            { $ref: getSchemaPath(ExceptionResponse) },
+                            { properties: { statusCode: { example: HttpStatus.CONFLICT } } },
+                        ],
+                    },
+                    examples: {
+                        yearAlreadyExists: {
+                            summary: 'Year already exists',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.CONFLICT,
+                                message: NatilleraErrorMessages.yearAlreadyExists(2026),
+                            },
+                        },
+                        activeAlreadyExists: {
+                            summary: 'Another natillera is active',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.CONFLICT,
+                                message: NatilleraErrorMessages.activeAlreadyExists(2025),
+                            },
+                        },
+                    },
+                },
+            },
+        }),
+        ApiInternalServerErrorResponse({
+            description: 'An unexpected error occurred while processing the request.',
+            schema: {
+                allOf: [
+                    { $ref: getSchemaPath(ExceptionResponse) },
+                    {
+                        properties: {
+                            statusCode: { example: HttpStatus.INTERNAL_SERVER_ERROR },
+                            message: { example: SharedErrorMessages.unexpectedDatabaseError() },
+                        },
+                    },
+                ],
+            },
+        }),
+    );
+}

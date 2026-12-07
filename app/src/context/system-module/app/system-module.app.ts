@@ -11,6 +11,15 @@ import { SYSTEM_MODULE_REPOSITORY } from '../domain/port/system-module.repositor
 import type { SystemModuleRepository } from '../domain/port/system-module.repository';
 
 /**
+ * UserSystemModules are the modules a user can use, in the order its role shows them, and the one it lands on.
+ */
+export interface UserSystemModules {
+    readonly modules: SystemModule[];
+    /** The name of the module the user lands on, or null when no module is available. */
+    readonly defaultModule: string | null;
+}
+
+/**
  * SystemModuleApp orchestrates the system module use cases.
  */
 @Injectable()
@@ -27,12 +36,13 @@ export class SystemModuleApp {
     ) {}
 
     /**
-     * Finds the enabled modules granted to a user through its role.
-     * The role is read from the database on every call, so a role change applies without logging in again.
+     * Finds the enabled modules granted to a user through its role, in the order the role sets, and the module
+     * the user lands on. The role is read from the database on every call, so a role change applies without
+     * logging in again.
      * @param userId - The unique identifier of the user.
-     * @returns The enabled modules granted to the user's role, ordered by name.
+     * @returns The enabled modules granted to the user's role, in order, and the default one.
      */
-    public async getForUser(userId: string): Promise<SystemModule[]> {
+    public async getForUser(userId: string): Promise<UserSystemModules> {
         const user = await this._queryBus.execute<GetUserByIdQuery, User | null>(new GetUserByIdQuery(userId));
         if (!user) {
             throw new Exception(SystemModuleErrorMessages.userNotFound(), HttpStatus.UNAUTHORIZED);
@@ -42,10 +52,24 @@ export class SystemModuleApp {
         const role = await this._queryBus.execute<GetRoleByNameQuery, Role | null>(new GetRoleByNameQuery(roleName));
         if (!role) {
             this._logger.warn(`Role "${roleName}" of user ${userId} does not exist; no modules granted.`);
-            return [];
+            return { modules: [], defaultModule: null };
         }
 
-        const modules = await this._repository.getEnabled();
-        return modules.filter((module) => role.grants(module.name.toString()));
+        const enabled = await this._repository.getEnabled();
+        const modules = enabled
+            .filter((module) => role.grants(module.name.toString()))
+            .sort((first, second) => role.compareModules(first.name.toString(), second.name.toString()));
+        const defaultModule = role.defaultModuleAmong(modules.map((module) => module.name.toString()));
+        return { modules, defaultModule };
+    }
+
+    /**
+     * Whether a user can use a module: the module is enabled and the user's role grants it.
+     * @param userId - The unique identifier of the user.
+     * @param moduleName - The name of the module.
+     */
+    public async userHas(userId: string, moduleName: string): Promise<boolean> {
+        const { modules } = await this.getForUser(userId);
+        return modules.some((module) => module.name.toString() === moduleName);
     }
 }

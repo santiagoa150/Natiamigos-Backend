@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+// Resolves the tsconfig path aliases (@shared/*) that the entities import, since ts-node does not.
+import 'tsconfig-paths/register';
 import { config } from 'dotenv';
 import { extname, join, resolve } from 'path';
 import { DataSource } from 'typeorm';

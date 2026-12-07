@@ -2,10 +2,12 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
  * InitialSchema creates the database schema and inserts the reference data the application depends on:
- * - Module HOME (enabled).
- * - Role ADMIN: every module (`all_modules`), including the ones added in the future.
- * - Roles OWNER and CLIENT: only HOME.
- * Later changes to the schema or to this data must be done in new migrations.
+ * - Modules HOME and NATILLERA (enabled).
+ * - Role ADMIN: every module (`all_modules`), including the ones added in the future; NATILLERA first and by default.
+ * - Role OWNER: only NATILLERA, by default.
+ * - Role CLIENT: only HOME, by default.
+ * A role lists its modules in `role_modules`, in display order (`position`), and names the module its users land on
+ * (`default_module`). Later changes to the schema or to this data must be done in new migrations.
  */
 export class InitialSchema1796608268313 implements MigrationInterface {
     name = 'InitialSchema1796608268313';
@@ -22,6 +24,26 @@ export class InitialSchema1796608268313 implements MigrationInterface {
             )
         `);
         await queryRunner.query(`
+            CREATE TABLE "roles" (
+                "id" character varying NOT NULL,
+                "name" character varying NOT NULL,
+                "all_modules" boolean NOT NULL DEFAULT false,
+                "default_module" character varying,
+                CONSTRAINT "UQ_648e3f5447f725579d7d4ffdfb7" UNIQUE ("name"),
+                CONSTRAINT "PK_c1433d71a4838793a49dcad46ab" PRIMARY KEY ("id")
+            )
+        `);
+        await queryRunner.query(`
+            CREATE TABLE "role_modules" (
+                "role_id" character varying NOT NULL,
+                "module_name" character varying NOT NULL,
+                "position" integer NOT NULL,
+                CONSTRAINT "PK_18aa38ced341a566485a15f2aa3" PRIMARY KEY ("role_id", "module_name"),
+                CONSTRAINT "FK_d94c957204d1c78e702a97cc1a9" FOREIGN KEY ("role_id") REFERENCES "roles"("id")
+                    ON DELETE CASCADE ON UPDATE NO ACTION
+            )
+        `);
+        await queryRunner.query(`
             CREATE TABLE "users" (
                 "id" character varying NOT NULL,
                 "name" character varying NOT NULL,
@@ -34,48 +56,61 @@ export class InitialSchema1796608268313 implements MigrationInterface {
             )
         `);
         await queryRunner.query(`
-            CREATE TABLE "roles" (
+            CREATE TABLE "natilleras" (
                 "id" character varying NOT NULL,
-                "name" character varying NOT NULL,
-                "all_modules" boolean NOT NULL DEFAULT false,
-                CONSTRAINT "UQ_648e3f5447f725579d7d4ffdfb7" UNIQUE ("name"),
-                CONSTRAINT "PK_c1433d71a4838793a49dcad46ab" PRIMARY KEY ("id")
+                "year" integer NOT NULL,
+                "status" character varying NOT NULL,
+                "management_fee" integer NOT NULL,
+                "minimum_monthly_contribution" integer NOT NULL,
+                "penalty_free_days" integer NOT NULL,
+                "late_penalty_per_week" integer NOT NULL,
+                "loan_interest_percentage" numeric(5, 2) NOT NULL,
+                CONSTRAINT "UQ_66ce4396b428520860f166207ec" UNIQUE ("year"),
+                CONSTRAINT "PK_1848c361f363bd7b5cc28b3183e" PRIMARY KEY ("id")
             )
         `);
+        // Only one natillera can be active at a time.
         await queryRunner.query(`
-            CREATE TABLE "role_modules" (
-                "role_id" character varying NOT NULL,
-                "module_name" character varying NOT NULL,
-                CONSTRAINT "PK_18aa38ced341a566485a15f2aa3" PRIMARY KEY ("role_id", "module_name"),
-                CONSTRAINT "FK_d94c957204d1c78e702a97cc1a9" FOREIGN KEY ("role_id") REFERENCES "roles"("id")
-                    ON DELETE CASCADE ON UPDATE NO ACTION
-            )
+            CREATE UNIQUE INDEX "IDX_natilleras_single_active" ON "natilleras" ("status")
+            WHERE "status" = 'ACTIVE'
         `);
 
         await queryRunner.query(`
             INSERT INTO "system_modules" ("id", "name", "icon", "enabled")
-            VALUES (gen_random_uuid()::varchar, 'HOME', 'home', true)
-            ON CONFLICT ("name") DO NOTHING
-        `);
-        await queryRunner.query(`
-            INSERT INTO "roles" ("id", "name", "all_modules")
             VALUES
-                (gen_random_uuid()::varchar, 'ADMIN', true),
-                (gen_random_uuid()::varchar, 'OWNER', false),
-                (gen_random_uuid()::varchar, 'CLIENT', false)
+                (gen_random_uuid()::varchar, 'HOME', 'home', true),
+                (gen_random_uuid()::varchar, 'NATILLERA', 'piggy-bank', true)
             ON CONFLICT ("name") DO NOTHING
         `);
         await queryRunner.query(`
-            INSERT INTO "role_modules" ("role_id", "module_name")
-            SELECT "id", 'HOME' FROM "roles" WHERE "name" IN ('OWNER', 'CLIENT')
+            INSERT INTO "roles" ("id", "name", "all_modules", "default_module")
+            VALUES
+                (gen_random_uuid()::varchar, 'ADMIN', true, 'NATILLERA'),
+                (gen_random_uuid()::varchar, 'OWNER', false, 'NATILLERA'),
+                (gen_random_uuid()::varchar, 'CLIENT', false, 'HOME')
+            ON CONFLICT ("name") DO NOTHING
+        `);
+        await queryRunner.query(`
+            INSERT INTO "role_modules" ("role_id", "module_name", "position")
+            SELECT "roles"."id", "grants"."module_name", "grants"."position"
+            FROM (
+                VALUES
+                    ('ADMIN', 'NATILLERA', 1),
+                    ('ADMIN', 'HOME', 2),
+                    ('OWNER', 'NATILLERA', 1),
+                    ('CLIENT', 'HOME', 1)
+            ) AS "grants" ("role_name", "module_name", "position")
+            JOIN "roles" ON "roles"."name" = "grants"."role_name"
             ON CONFLICT DO NOTHING
         `);
     }
 
     public async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query('DROP INDEX "IDX_natilleras_single_active"');
+        await queryRunner.query('DROP TABLE "natilleras"');
+        await queryRunner.query('DROP TABLE "users"');
         await queryRunner.query('DROP TABLE "role_modules"');
         await queryRunner.query('DROP TABLE "roles"');
-        await queryRunner.query('DROP TABLE "users"');
         await queryRunner.query('DROP TABLE "system_modules"');
     }
 }

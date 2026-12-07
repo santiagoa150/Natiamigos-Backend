@@ -15,6 +15,9 @@ export class RoleRecord {
     @Column({ name: 'all_modules', type: 'boolean', default: false })
     allModules!: boolean;
 
+    @Column({ name: 'default_module', type: 'varchar', nullable: true })
+    defaultModule!: string | null;
+
     @OneToMany(() => RoleModuleRecord, (roleModule) => roleModule.role)
     modules!: RoleModuleRecord[];
 }

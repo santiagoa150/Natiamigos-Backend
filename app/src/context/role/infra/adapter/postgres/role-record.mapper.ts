@@ -6,7 +6,7 @@ import { RoleRecord } from './role.entity';
  */
 export class RoleRecordMapper {
     /**
-     * Creates a Role domain entity from a RoleRecord loaded with its modules.
+     * Creates a Role domain entity from a RoleRecord loaded with its modules, ordering them by position.
      * @param record - The RoleRecord to convert.
      * @returns The resulting Role domain entity.
      */
@@ -15,7 +15,10 @@ export class RoleRecordMapper {
             record.id,
             record.name,
             record.allModules,
-            (record.modules ?? []).map((roleModule) => roleModule.moduleName),
+            [...(record.modules ?? [])]
+                .sort((first, second) => first.position - second.position)
+                .map((roleModule) => roleModule.moduleName),
+            record.defaultModule,
         );
     }
 
@@ -29,6 +32,7 @@ export class RoleRecordMapper {
         record.id = domain.id.toString();
         record.name = domain.name.toString();
         record.allModules = domain.allModules.toBoolean();
+        record.defaultModule = domain.defaultModule?.toString() ?? null;
         return record;
     }
 }

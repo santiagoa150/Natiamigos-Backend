@@ -22,10 +22,11 @@ export function ApiGetUserSystemModules(): MethodDecorator {
         ApiBearerAuth(),
         ApiOperation({
             summary:
-                "Lists the enabled modules granted to the authenticated user's role, used to build the client navigation.",
+                "Lists the enabled modules granted to the authenticated user's role, in the order the role sets, " +
+                'marking the one the user lands on. Used to build the client navigation.',
         }),
         ApiOkResponse({
-            description: "The enabled modules granted to the user's role (ADMIN: all of them).",
+            description: "The enabled modules granted to the user's role (ADMIN: all of them), in display order.",
             type: SystemModuleResponse,
             isArray: true,
         }),

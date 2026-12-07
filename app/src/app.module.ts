@@ -9,6 +9,7 @@ import { AuthModule } from './context/auth/auth.module';
 import { UserModule } from './context/user/user.module';
 import { SystemModuleModule } from './context/system-module/system-module.module';
 import { RoleModule } from './context/role/role.module';
+import { NatilleraModule } from './context/natillera/natillera.module';
 
 @Module({
     imports: [
@@ -31,6 +32,7 @@ import { RoleModule } from './context/role/role.module';
         UserModule,
         RoleModule,
         SystemModuleModule,
+        NatilleraModule,
     ],
     controllers: [],
     providers: [],
