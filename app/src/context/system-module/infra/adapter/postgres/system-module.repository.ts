@@ -31,23 +31,4 @@ export class PostgresSystemModuleRepository implements SystemModuleRepository {
             throw new Exception(SharedErrorMessages.unexpectedDatabaseError(), HttpStatus.INTERNAL_SERVER_ERROR, error);
         }
     }
-
-    /**
-     * @inheritDoc
-     */
-    public async createIfNotExists(modules: SystemModule[]): Promise<void> {
-        if (modules.length === 0) {
-            return;
-        }
-        try {
-            await this._repository
-                .createQueryBuilder()
-                .insert()
-                .values(modules.map((module) => this._mapper.normalize(module)))
-                .orIgnore()
-                .execute();
-        } catch (error) {
-            throw new Exception(SharedErrorMessages.unexpectedDatabaseError(), HttpStatus.INTERNAL_SERVER_ERROR, error);
-        }
-    }
 }

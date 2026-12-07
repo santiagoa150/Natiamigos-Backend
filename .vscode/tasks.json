@@ -2,9 +2,18 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "db: up",
+            "label": "db: start",
             "type": "shell",
             "command": "docker compose up -d --wait",
+            "options": { "cwd": "${workspaceFolder}" },
+            "problemMatcher": []
+        },
+        {
+            "label": "db: up",
+            "detail": "Starts PostgreSQL and applies the pending migrations (schema and reference data).",
+            "type": "shell",
+            "command": "yarn migration:run",
+            "dependsOn": "db: start",
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": []
         },

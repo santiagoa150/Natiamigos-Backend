@@ -8,6 +8,8 @@ import type { UserRepository } from '../domain/port/user.repository';
 import { UserErrorMessages } from '../domain/error/user-error.constant';
 import { PasswordValueObject } from '../domain/value-object/password.value-object';
 import { EmailValueObject } from '../domain/value-object/email.value-object';
+import { IdValueObject } from '@shared/domain/value-object/id.value-object';
+import { RoleNameValueObject } from '../../role/domain/value-object/role-name.value-object';
 
 /**
  * UserApp orchestrates the user use cases.
@@ -30,12 +32,14 @@ export class UserApp {
      * @param name - The name of the user.
      * @param email - The email of the user.
      * @param password - The password of the user.
+     * @param role - The role of the user.
      * @returns The newly registered user.
      */
-    public async register(name: string, email: string, password: string): Promise<User> {
+    public async register(name: string, email: string, password: string, role: string): Promise<User> {
         PasswordValueObject.validate(password);
+        RoleNameValueObject.validate(role);
         const hashedPassword = await this._cryptoRepository.hash(password);
-        const user = User.register(name, email, hashedPassword);
+        const user = User.register(name, email, hashedPassword, role);
 
         const existingUser = await this._repository.getByEmail(user.email);
         if (existingUser) {
@@ -43,7 +47,7 @@ export class UserApp {
         }
 
         await this._repository.create(user);
-        this._logger.log(`User registered with email: ${user.email.toString()}`);
+        this._logger.log(`User registered with email: ${user.email.toString()} and role: ${user.role.toString()}`);
         return user;
     }
 
@@ -54,5 +58,14 @@ export class UserApp {
      */
     public async getByEmail(email: string): Promise<User | null> {
         return this._repository.getByEmail(EmailValueObject.create(email));
+    }
+
+    /**
+     * Finds a user by its unique identifier.
+     * @param id - The unique identifier of the user.
+     * @returns The matching user, or null if none was found.
+     */
+    public async getById(id: string): Promise<User | null> {
+        return this._repository.getById(new IdValueObject(id));
     }
 }

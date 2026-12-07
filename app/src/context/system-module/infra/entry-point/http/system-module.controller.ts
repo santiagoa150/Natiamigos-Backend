@@ -1,11 +1,12 @@
-import { Controller, Get, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus, Req, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { QueryBus } from '@nestjs/cqrs';
 import { JwtAuthGuard } from '../../../../auth/infra/adapter/nestjs/jwt-auth.guard';
+import type { AuthenticatedRequest } from '../../../../auth/infra/adapter/nestjs/jwt-auth.guard';
 import { SystemModule } from '../../../domain/system-module';
-import { GetEnabledSystemModulesQuery } from '../../../app/query/get-enabled-system-modules.query';
+import { GetUserSystemModulesQuery } from '../../../app/query/get-user-system-modules.query';
 import { SystemModuleResponse } from './response/system-module.response';
-import { ApiGetEnabledSystemModules } from './swagger/get-enabled-system-modules.swagger';
+import { ApiGetUserSystemModules } from './swagger/get-user-system-modules.swagger';
 
 /**
  * SystemModuleController exposes the HTTP endpoints for the SystemModule context.
@@ -20,14 +21,15 @@ export class SystemModuleController {
     constructor(private readonly _queryBus: QueryBus) {}
 
     /**
-     * Lists every enabled module.
+     * Lists the enabled modules granted to the authenticated user's role.
+     * @param request - The request, whose access token was already validated by the JwtAuthGuard.
      */
     @Get()
     @HttpCode(HttpStatus.OK)
-    @ApiGetEnabledSystemModules()
-    public async getEnabled(): Promise<SystemModuleResponse[]> {
-        const modules = await this._queryBus.execute<GetEnabledSystemModulesQuery, SystemModule[]>(
-            new GetEnabledSystemModulesQuery(),
+    @ApiGetUserSystemModules()
+    public async getForCurrentUser(@Req() request: AuthenticatedRequest): Promise<SystemModuleResponse[]> {
+        const modules = await this._queryBus.execute<GetUserSystemModulesQuery, SystemModule[]>(
+            new GetUserSystemModulesQuery(request.user.sub),
         );
         return modules.map((module) => SystemModuleResponse.fromDomain(module));
     }

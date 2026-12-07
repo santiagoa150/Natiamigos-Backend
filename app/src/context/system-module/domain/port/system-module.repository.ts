@@ -11,10 +11,4 @@ export interface SystemModuleRepository {
      * @returns The enabled modules, ordered by name.
      */
     getEnabled(): Promise<SystemModule[]>;
-
-    /**
-     * Persists the given modules, skipping any whose name already exists.
-     * @param modules - The modules to persist.
-     */
-    createIfNotExists(modules: SystemModule[]): Promise<void>;
 }

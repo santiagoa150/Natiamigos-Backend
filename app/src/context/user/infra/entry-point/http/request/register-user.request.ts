@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { RoleName } from '../../../../../role/domain/value-object/role-name.value-object';
 
 /**
  * RegisterUserRequest represents the HTTP request body to register a new user.
@@ -21,4 +22,11 @@ export class RegisterUserRequest {
         example: 'P@ssw0rd!',
     })
     password!: string;
+
+    @ApiProperty({
+        description: 'The role of the user, which determines the modules it can use.',
+        enum: RoleName,
+        example: RoleName.CLIENT,
+    })
+    role!: string;
 }

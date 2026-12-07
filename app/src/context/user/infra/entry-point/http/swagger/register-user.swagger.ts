@@ -17,6 +17,8 @@ import { HttpSuccessfulResponse } from '@shared/infra/entry-point/http/http-succ
 import { AuthErrorMessages } from '../../../../../auth/domain/error/auth-error.constant';
 import { API_KEY_HEADER } from '../../../../../auth/infra/adapter/nestjs/api-key.guard';
 import { UserErrorMessages } from '../../../../domain/error/user-error.constant';
+import { RoleErrorMessages } from '../../../../../role/domain/error/role-error.constant';
+import { RoleName } from '../../../../../role/domain/value-object/role-name.value-object';
 import { RegisterUserRequest } from '../request/register-user.request';
 
 /**
@@ -68,6 +70,14 @@ export function ApiRegisterUser(): MethodDecorator {
                                 success: false,
                                 statusCode: HttpStatus.BAD_REQUEST,
                                 message: UserErrorMessages.invalidPassword(),
+                            },
+                        },
+                        invalidRole: {
+                            summary: 'Invalid role',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.BAD_REQUEST,
+                                message: RoleErrorMessages.invalidName('SUPERUSER', Object.values(RoleName)),
                             },
                         },
                     },

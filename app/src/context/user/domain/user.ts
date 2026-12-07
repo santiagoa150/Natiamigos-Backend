@@ -3,6 +3,7 @@ import { StringValueObject } from '@shared/domain/value-object/string.value-obje
 import { EmailValueObject } from './value-object/email.value-object';
 import { PasswordValueObject } from './value-object/password.value-object';
 import { UserStatusValueObject } from './value-object/user-status.value-object';
+import { RoleNameValueObject } from '../../role/domain/value-object/role-name.value-object';
 
 /**
  * User represents a user in the domain model.
@@ -14,6 +15,7 @@ export class User {
      * @param _email - The email of the user.
      * @param _password - The password of the user.
      * @param _status - The status of the user.
+     * @param _role - The role of the user, which determines the modules it can use.
      */
     constructor(
         private readonly _id: IdValueObject,
@@ -21,31 +23,41 @@ export class User {
         private readonly _email: EmailValueObject,
         private readonly _password: PasswordValueObject,
         private readonly _status: UserStatusValueObject,
+        private readonly _role: RoleNameValueObject,
     ) {}
 
     /**
      * Creates a new User instance.
      */
-    public static create(id: string, name: string, email: string, password: string, status: string): User {
+    public static create(
+        id: string,
+        name: string,
+        email: string,
+        password: string,
+        status: string,
+        role: string,
+    ): User {
         return new User(
             IdValueObject.create(id),
             StringValueObject.create(name),
             EmailValueObject.create(email),
             PasswordValueObject.create(password),
             UserStatusValueObject.create(status),
+            RoleNameValueObject.create(role),
         );
     }
 
     /**
      * Registers a new User, generating its identifier and setting it as ACTIVE.
      */
-    public static register(name: string, email: string, password: string): User {
+    public static register(name: string, email: string, password: string, role: string): User {
         return new User(
             IdValueObject.generate(),
             StringValueObject.create(name),
             EmailValueObject.create(email),
             PasswordValueObject.create(password),
             UserStatusValueObject.createActive(),
+            RoleNameValueObject.create(role),
         );
     }
 
@@ -67,5 +79,9 @@ export class User {
 
     get status(): UserStatusValueObject {
         return this._status;
+    }
+
+    get role(): RoleNameValueObject {
+        return this._role;
     }
 }

@@ -14,16 +14,23 @@ import { AuthErrorMessages } from '../../../../../auth/domain/error/auth-error.c
 import { SystemModuleResponse } from '../response/system-module.response';
 
 /**
- * ApiGetEnabledSystemModules bundles all the Swagger decorators for the get enabled modules endpoint.
+ * ApiGetUserSystemModules bundles all the Swagger decorators for the get current user's modules endpoint.
  */
-export function ApiGetEnabledSystemModules(): MethodDecorator {
+export function ApiGetUserSystemModules(): MethodDecorator {
     return applyDecorators(
         ApiExtraModels(ExceptionResponse),
         ApiBearerAuth(),
-        ApiOperation({ summary: 'Lists every enabled module, used to build the client navigation.' }),
-        ApiOkResponse({ description: 'The enabled modules.', type: SystemModuleResponse, isArray: true }),
+        ApiOperation({
+            summary:
+                "Lists the enabled modules granted to the authenticated user's role, used to build the client navigation.",
+        }),
+        ApiOkResponse({
+            description: "The enabled modules granted to the user's role (ADMIN: all of them).",
+            type: SystemModuleResponse,
+            isArray: true,
+        }),
         ApiUnauthorizedResponse({
-            description: 'The access token is missing, not valid or has expired.',
+            description: 'The access token is missing, not valid or has expired, or its user no longer exists.',
             schema: {
                 allOf: [
                     { $ref: getSchemaPath(ExceptionResponse) },

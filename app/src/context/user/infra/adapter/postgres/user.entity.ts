@@ -19,4 +19,7 @@ export class UserRecord {
 
     @Column({ type: 'varchar' })
     status!: string;
+
+    @Column({ type: 'varchar' })
+    role!: string;
 }

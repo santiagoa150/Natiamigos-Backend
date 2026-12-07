@@ -29,7 +29,7 @@ export class UserController {
     @ApiRegisterUser()
     public async register(@Body() request: RegisterUserRequest): Promise<HttpSuccessfulResponse> {
         await this._commandBus.execute<RegisterUserCommand, User>(
-            new RegisterUserCommand(request.name, request.email, request.password),
+            new RegisterUserCommand(request.name, request.email, request.password, request.role),
         );
         return new HttpSuccessfulResponse();
     }

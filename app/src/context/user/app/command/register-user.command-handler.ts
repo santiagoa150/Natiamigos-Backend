@@ -19,6 +19,6 @@ export class RegisterUserCommandHandler implements ICommandHandler<RegisterUserC
      * @returns The newly registered user.
      */
     public async execute(command: RegisterUserCommand): Promise<User> {
-        return this._userApp.register(command.name, command.email, command.password);
+        return this._userApp.register(command.name, command.email, command.password, command.role);
     }
 }
