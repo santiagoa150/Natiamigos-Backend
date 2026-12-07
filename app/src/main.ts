@@ -2,7 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { NestExceptionFilter } from '../../lib/shared/src/index';
+import { NestExceptionFilter, RequestContextLogger } from '../../lib/shared/src/index';
 import * as process from 'node:process';
 
 /**
@@ -13,6 +13,7 @@ async function bootstrap(): Promise<[number, string, Logger]> {
     const swaggerPath: string = process.env.SWAGGER_PATH!;
 
     const app = await NestFactory.create(AppModule);
+    app.useLogger(new RequestContextLogger());
     app.enableCors();
     app.setGlobalPrefix(process.env.APP_GLOBAL_PREFIX!);
     app.useGlobalFilters(new NestExceptionFilter());
