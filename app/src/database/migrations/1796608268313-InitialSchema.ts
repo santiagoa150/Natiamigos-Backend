@@ -2,11 +2,12 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
  * InitialSchema creates the database schema and inserts the reference data the application depends on:
- * - Modules HOME, NATILLERA and CLIENTS (enabled).
+ * - Modules NATILLERA, CLIENTS, CONSOLIDATED and SAVINGS (enabled): SAVINGS shows the user what the client it is
+ *   linked to saved (its contributions).
  * - Role ADMIN: every module (`all_modules`), including the ones added in the future; in order NATILLERA (by default),
- *   CLIENTS and HOME.
- * - Role OWNER: NATILLERA (by default) and CLIENTS.
- * - Role CLIENT: only HOME, by default.
+ *   CLIENTS, CONSOLIDATED and SAVINGS.
+ * - Role OWNER: NATILLERA (by default), CLIENTS, CONSOLIDATED and SAVINGS.
+ * - Role CLIENT: only SAVINGS, by default.
  * A role lists its modules in `role_modules`, in display order (`position`), and names the module its users land on
  * (`default_module`). Later changes to the schema or to this data must be done in new migrations.
  */
@@ -46,6 +47,8 @@ export class InitialSchema1796608268313 implements MigrationInterface {
                     ON DELETE CASCADE ON UPDATE NO ACTION
             )
         `);
+        // A user can be linked to the client it is (one user per client). The client is owned by the client context, so
+        // it has no foreign key.
         await queryRunner.query(`
             CREATE TABLE "users" (
                 "id" character varying NOT NULL,
@@ -54,7 +57,9 @@ export class InitialSchema1796608268313 implements MigrationInterface {
                 "password" character varying NOT NULL,
                 "status" character varying NOT NULL,
                 "role" character varying NOT NULL,
+                "client_id" character varying,
                 CONSTRAINT "UQ_97672ac88f789774dd47f7c8be3" UNIQUE ("email"),
+                CONSTRAINT "UQ_users_client_id" UNIQUE ("client_id"),
                 CONSTRAINT "PK_a3ffb1c0c8416b9fc6f907b7433" PRIMARY KEY ("id")
             )
         `);
@@ -100,13 +105,25 @@ export class InitialSchema1796608268313 implements MigrationInterface {
         await queryRunner.query(`
             CREATE INDEX "IDX_natillera_clients_client_id" ON "natillera_clients" ("client_id")
         `);
+        // The contributions (abonos) each client pays into a natillera, one per month. The natillera and the client are
+        // referenced by their identifiers, owned by other contexts, so they have no foreign key.
+        await queryRunner.query(`
+            CREATE TABLE "contributions" (
+                "natillera_id" character varying NOT NULL,
+                "client_id" character varying NOT NULL,
+                "month" integer NOT NULL,
+                "amount" integer NOT NULL,
+                CONSTRAINT "PK_contributions" PRIMARY KEY ("natillera_id", "client_id", "month")
+            )
+        `);
 
         await queryRunner.query(`
             INSERT INTO "system_modules" ("id", "name", "icon", "enabled")
             VALUES
-                (gen_random_uuid()::varchar, 'HOME', 'home', true),
                 (gen_random_uuid()::varchar, 'NATILLERA', 'piggy-bank', true),
-                (gen_random_uuid()::varchar, 'CLIENTS', 'users', true)
+                (gen_random_uuid()::varchar, 'CLIENTS', 'users', true),
+                (gen_random_uuid()::varchar, 'CONSOLIDATED', 'sheet', true),
+                (gen_random_uuid()::varchar, 'SAVINGS', 'wallet', true)
             ON CONFLICT ("name") DO NOTHING
         `);
         await queryRunner.query(`
@@ -114,7 +131,7 @@ export class InitialSchema1796608268313 implements MigrationInterface {
             VALUES
                 (gen_random_uuid()::varchar, 'ADMIN', true, 'NATILLERA'),
                 (gen_random_uuid()::varchar, 'OWNER', false, 'NATILLERA'),
-                (gen_random_uuid()::varchar, 'CLIENT', false, 'HOME')
+                (gen_random_uuid()::varchar, 'CLIENT', false, 'SAVINGS')
             ON CONFLICT ("name") DO NOTHING
         `);
         await queryRunner.query(`
@@ -124,10 +141,13 @@ export class InitialSchema1796608268313 implements MigrationInterface {
                 VALUES
                     ('ADMIN', 'NATILLERA', 1),
                     ('ADMIN', 'CLIENTS', 2),
-                    ('ADMIN', 'HOME', 3),
+                    ('ADMIN', 'CONSOLIDATED', 3),
+                    ('ADMIN', 'SAVINGS', 4),
                     ('OWNER', 'NATILLERA', 1),
                     ('OWNER', 'CLIENTS', 2),
-                    ('CLIENT', 'HOME', 1)
+                    ('OWNER', 'CONSOLIDATED', 3),
+                    ('OWNER', 'SAVINGS', 4),
+                    ('CLIENT', 'SAVINGS', 1)
             ) AS "grants" ("role_name", "module_name", "position")
             JOIN "roles" ON "roles"."name" = "grants"."role_name"
             ON CONFLICT DO NOTHING
@@ -135,6 +155,7 @@ export class InitialSchema1796608268313 implements MigrationInterface {
     }
 
     public async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query('DROP TABLE "contributions"');
         await queryRunner.query('DROP INDEX "IDX_natillera_clients_client_id"');
         await queryRunner.query('DROP TABLE "natillera_clients"');
         await queryRunner.query('DROP TABLE "clients"');

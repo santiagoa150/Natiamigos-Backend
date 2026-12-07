@@ -30,7 +30,8 @@ export interface NatilleraTerms {
 /**
  * Natillera is a savings group that runs for one year: every year a new natillera starts, with its own terms and the
  * clients that take part in it (at least one and at most its client limit). It is ACTIVE while its year runs, when its
- * clients can still change, and FINISHED once closed; only one natillera can be active at a time.
+ * clients and their contributions can still change, and FINISHED once closed; only one natillera can be active at a
+ * time.
  */
 export class Natillera {
     /**
@@ -188,6 +189,22 @@ export class Natillera {
             throw new Exception(NatilleraErrorMessages.lastClient(year), HttpStatus.CONFLICT);
         }
         this._clientIds = this._clientIds.filter((id) => id.toString() !== clientId.toString());
+    }
+
+    /**
+     * Checks that the contributions of a client to the natillera can be recorded or changed: the natillera is active
+     * and the client takes part in it.
+     * @param clientId - The identifier of the client.
+     * @throws Exception (409) if the natillera is finished or the client does not take part in it.
+     */
+    public ensureAcceptsContributionsFrom(clientId: IdValueObject): void {
+        const year = this._year.toNumber();
+        if (!this._status.isActive()) {
+            throw new Exception(NatilleraErrorMessages.finishedContributionsLocked(year), HttpStatus.CONFLICT);
+        }
+        if (!this.hasClient(clientId)) {
+            throw new Exception(NatilleraErrorMessages.clientNotJoined(clientId.toString(), year), HttpStatus.CONFLICT);
+        }
     }
 
     /**

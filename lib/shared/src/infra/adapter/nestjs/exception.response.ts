@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 /**
  * Exception response class for NestJS.
@@ -15,4 +15,12 @@ export class ExceptionResponse {
 
     @ApiProperty({ description: 'The HTTP status code associated with the error.', example: 400 })
     statusCode: number = 500;
+
+    @ApiPropertyOptional({
+        description:
+            'A stable code for errors the client must tell apart from others with the same status code. Only some ' +
+            'errors have one.',
+        example: 'CLIENT_HAS_CONTRIBUTIONS',
+    })
+    code?: string;
 }

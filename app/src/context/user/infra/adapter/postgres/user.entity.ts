@@ -1,9 +1,10 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm';
+import { Column, Entity, PrimaryColumn, Unique } from 'typeorm';
 
 /**
  * UserRecord represents the shape of a user row persisted in PostgreSQL.
  */
 @Entity({ name: 'users' })
+@Unique('UQ_users_client_id', ['clientId'])
 export class UserRecord {
     @PrimaryColumn({ type: 'varchar' })
     id!: string;
@@ -22,4 +23,8 @@ export class UserRecord {
 
     @Column({ type: 'varchar' })
     role!: string;
+
+    /** The client the user is, owned by the client context: referenced by its identifier, without a foreign key. */
+    @Column({ name: 'client_id', type: 'varchar', nullable: true })
+    clientId!: string | null;
 }

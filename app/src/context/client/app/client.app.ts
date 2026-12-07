@@ -127,6 +127,28 @@ export class ClientApp {
     }
 
     /**
+     * Finds a client by its identifier.
+     * @param id - The identifier of the client.
+     * @throws Exception (404) if the client does not exist.
+     */
+    public async getById(id: string): Promise<Client> {
+        const client = await this._repository.getById(new IdValueObject(id));
+        if (!client) {
+            throw new Exception(ClientErrorMessages.notFound(id), HttpStatus.NOT_FOUND);
+        }
+        return client;
+    }
+
+    /**
+     * Finds the clients with the given identifiers.
+     * @param ids - The identifiers to look for.
+     * @returns The clients that exist, ordered by name.
+     */
+    public async getByIds(ids: readonly string[]): Promise<Client[]> {
+        return ids.length === 0 ? [] : this._repository.getByIds(ids);
+    }
+
+    /**
      * Finds which of the given identifiers belong to existing clients.
      * @param ids - The identifiers to look for.
      * @returns The identifiers that exist.

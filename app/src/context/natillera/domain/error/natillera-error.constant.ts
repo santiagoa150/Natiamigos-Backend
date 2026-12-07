@@ -1,4 +1,13 @@
 /**
+ * NatilleraErrorCodes contains the codes sent with the natillera errors the client must tell apart from others with the
+ * same status code.
+ */
+export const NatilleraErrorCodes = {
+    /** The client cannot leave the natillera because it already has contributions. */
+    clientHasContributions: 'CLIENT_HAS_CONTRIBUTIONS',
+};
+
+/**
  * NatilleraErrorMessages contains the error messages used across the Natillera domain.
  */
 export const NatilleraErrorMessages = {
@@ -23,6 +32,7 @@ export const NatilleraErrorMessages = {
     activeAlreadyExists: (year: number): string =>
         `The natillera of ${year} is still active. Finish it before starting another active natillera.`,
     notFound: (year: number): string => `The natillera of ${year} does not exist.`,
+    notFoundById: (natilleraId: string): string => `The natillera "${natilleraId}" does not exist.`,
     alreadyFinished: (year: number): string => `The natillera of ${year} is already finished.`,
     noActive: (): string => 'There is no active natillera to add the client to.',
     finishedClientsLocked: (year: number): string =>
@@ -35,4 +45,9 @@ export const NatilleraErrorMessages = {
         `The natillera of ${year} needs at least one client, so its last client cannot be removed.`,
     clientLimitReached: (year: number, limit: number): string =>
         `The natillera of ${year} is full: it already has ${limit} clients, its limit.`,
+    clientHasContributions: (clientId: string, year: number): string =>
+        `The client "${clientId}" already has contributions in the natillera of ${year}, so it cannot be removed. ` +
+        'Delete its contributions first.',
+    finishedContributionsLocked: (year: number): string =>
+        `The natillera of ${year} is finished, so its contributions cannot change.`,
 };

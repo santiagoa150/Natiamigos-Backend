@@ -4,7 +4,7 @@ import { SystemModuleNameValueObject } from './value-object/system-module-name.v
 import { SystemModuleIconValueObject } from './value-object/system-module-icon.value-object';
 
 /**
- * SystemModule represents a functional area of the application (e.g. HOME) that can be toggled on or off.
+ * SystemModule represents a functional area of the application (e.g. NATILLERA) that can be toggled on or off.
  * Clients build their navigation from the enabled modules.
  */
 export class SystemModule {

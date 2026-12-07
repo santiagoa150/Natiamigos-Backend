@@ -3,12 +3,14 @@ import { QueryBus } from '@nestjs/cqrs';
 import { Exception } from '@shared/domain/error/exception';
 import { IdValueObject } from '@shared/domain/value-object/id.value-object';
 import { GetExistingClientIdsQuery } from '../../client/app/query/get-existing-client-ids.query';
+import { ClientHasContributionsQuery } from '../../contribution/app/query/client-has-contributions.query';
 import { Natillera } from '../domain/natillera';
 import type { NatilleraTerms } from '../domain/natillera';
-import { NatilleraErrorMessages } from '../domain/error/natillera-error.constant';
+import { NatilleraErrorCodes, NatilleraErrorMessages } from '../domain/error/natillera-error.constant';
 import { NATILLERA_REPOSITORY } from '../domain/port/natillera.repository';
 import type { NatilleraRepository } from '../domain/port/natillera.repository';
 import { NatilleraYearValueObject } from '../domain/value-object/natillera-year.value-object';
+import type { NatilleraSummary } from './query/get-natillera-summary.query';
 
 /**
  * NatilleraApp orchestrates the natillera use cases.
@@ -19,7 +21,8 @@ export class NatilleraApp {
 
     /**
      * @param _repository - The repository used to persist and query natilleras.
-     * @param _queryBus - The query bus used to ask the client context which clients exist.
+     * @param _queryBus - The query bus used to ask the client context which clients exist, and the contribution
+     * context whether a client has contributed.
      */
     constructor(
         @Inject(NATILLERA_REPOSITORY) private readonly _repository: NatilleraRepository,
@@ -117,15 +120,28 @@ export class NatilleraApp {
 
     /**
      * Removes a client from the active natillera. Removing a client that does not take part in it changes nothing.
+     * A client that already contributed to it stays, so its contributions are not left out of the natillera.
      * @param clientId - The identifier of the client.
      * @returns The active natillera, without the client.
-     * @throws Exception (409) if no natillera is active or the client is its last one.
+     * @throws Exception (409) if no natillera is active, the client is its last one or it has contributions.
      */
     public async removeClientFromActive(clientId: string): Promise<Natillera> {
         const natillera = await this.getActiveOrFail();
         const id = new IdValueObject(clientId);
         if (!natillera.hasClient(id)) {
             return natillera;
+        }
+
+        const hasContributions = await this._queryBus.execute<ClientHasContributionsQuery, boolean>(
+            new ClientHasContributionsQuery(natillera.id.toString(), clientId),
+        );
+        if (hasContributions) {
+            throw new Exception(
+                NatilleraErrorMessages.clientHasContributions(clientId, natillera.year.toNumber()),
+                HttpStatus.CONFLICT,
+                undefined,
+                NatilleraErrorCodes.clientHasContributions,
+            );
         }
 
         natillera.removeClient(id);
@@ -144,6 +160,21 @@ export class NatilleraApp {
         natillera.ensureCanAddClient(new IdValueObject(clientId));
     }
 
+    /**
+     * Checks that the contributions of a client to a natillera can be recorded or changed.
+     * @param natilleraId - The identifier of the natillera.
+     * @param clientId - The identifier of the client.
+     * @throws Exception (404) if the natillera does not exist.
+     * @throws Exception (409) if the natillera is finished or the client does not take part in it.
+     */
+    public async ensureAcceptsContribution(natilleraId: string, clientId: string): Promise<void> {
+        const natillera = await this._repository.getById(new IdValueObject(natilleraId));
+        if (!natillera) {
+            throw new Exception(NatilleraErrorMessages.notFoundById(natilleraId), HttpStatus.NOT_FOUND);
+        }
+        natillera.ensureAcceptsContributionsFrom(new IdValueObject(clientId));
+    }
+
     private async getActiveOrFail(): Promise<Natillera> {
         const natillera = await this._repository.getActive();
         if (!natillera) {
@@ -160,6 +191,35 @@ export class NatilleraApp {
     public async getClientIds(natilleraId: string): Promise<string[] | null> {
         const natillera = await this._repository.getById(new IdValueObject(natilleraId));
         return natillera ? natillera.clientIds.map((clientId) => clientId.toString()) : null;
+    }
+
+    /**
+     * Finds the summary of a natillera.
+     * @param natilleraId - The identifier of the natillera.
+     * @returns The summary, or null if the natillera does not exist.
+     */
+    public async getSummary(natilleraId: string): Promise<NatilleraSummary | null> {
+        const natillera = await this._repository.getById(new IdValueObject(natilleraId));
+        return natillera ? this.summarize(natillera) : null;
+    }
+
+    /**
+     * Finds the summary of the active natillera.
+     * @returns The summary, or null if no natillera is active.
+     */
+    public async getActiveSummary(): Promise<NatilleraSummary | null> {
+        const natillera = await this._repository.getActive();
+        return natillera ? this.summarize(natillera) : null;
+    }
+
+    private summarize(natillera: Natillera): NatilleraSummary {
+        return {
+            id: natillera.id.toString(),
+            year: natillera.year.toNumber(),
+            status: natillera.status.toString(),
+            minimumMonthlyContribution: natillera.minimumMonthlyContribution.toNumber(),
+            clientIds: natillera.clientIds.map((clientId) => clientId.toString()),
+        };
     }
 
     /**

@@ -11,7 +11,15 @@ export class UserRecordMapper {
      * @returns The resulting User domain entity.
      */
     public create(record: UserRecord): User {
-        return User.create(record.id, record.name, record.email, record.password, record.status, record.role);
+        return User.create(
+            record.id,
+            record.name,
+            record.email,
+            record.password,
+            record.status,
+            record.role,
+            record.clientId ?? null,
+        );
     }
 
     /**
@@ -27,6 +35,7 @@ export class UserRecordMapper {
         record.password = domain.password.toString();
         record.status = domain.status.toString();
         record.role = domain.role.toString();
+        record.clientId = domain.clientId?.toString() ?? null;
         return record;
     }
 }

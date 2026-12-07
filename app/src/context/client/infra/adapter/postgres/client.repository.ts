@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, In, Repository } from 'typeorm';
+import { Brackets, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { Exception } from '@shared/domain/error/exception';
 import { IdValueObject } from '@shared/domain/value-object/id.value-object';
 import { SharedErrorMessages } from '@shared/domain/error/shared-error.constant';
@@ -15,6 +15,16 @@ import { ClientRecord } from './client.entity';
  */
 function escapeLike(text: string): string {
     return text.replace(/[\\%_]/g, '\\$&');
+}
+
+/**
+ * Orders the clients as people read names: ignoring case and accents ("ana" before "Zoe", "Álvaro" near "Alba").
+ */
+function orderByName(query: SelectQueryBuilder<ClientRecord>): SelectQueryBuilder<ClientRecord> {
+    return query
+        .addSelect('lower(unaccent(client.name))', 'sort_name')
+        .orderBy('sort_name', 'ASC')
+        .addOrderBy('client.id', 'ASC');
 }
 
 /**
@@ -94,15 +104,24 @@ export class PostgresClientRepository implements ClientRepository {
                 );
             }
 
-            // Ordered as people read names: ignoring case and accents ("ana" before "Zoe", "Álvaro" near "Alba").
-            const [records, total] = await query
-                .addSelect('lower(unaccent(client.name))', 'sort_name')
-                .orderBy('sort_name', 'ASC')
-                .addOrderBy('client.id', 'ASC')
+            const [records, total] = await orderByName(query)
                 .skip(pagination.offset)
                 .take(pagination.pageSize)
                 .getManyAndCount();
             return { items: records.map((record) => this._mapper.create(record)), total, ...page };
+        } catch (error) {
+            throw new Exception(SharedErrorMessages.unexpectedDatabaseError(), HttpStatus.INTERNAL_SERVER_ERROR, error);
+        }
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public async getByIds(ids: readonly string[]): Promise<Client[]> {
+        try {
+            const query = this._repository.createQueryBuilder('client').where('client.id IN (:...ids)', { ids });
+            const records = await orderByName(query).getMany();
+            return records.map((record) => this._mapper.create(record));
         } catch (error) {
             throw new Exception(SharedErrorMessages.unexpectedDatabaseError(), HttpStatus.INTERNAL_SERVER_ERROR, error);
         }

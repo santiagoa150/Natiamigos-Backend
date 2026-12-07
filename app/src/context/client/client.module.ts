@@ -6,6 +6,8 @@ import { ClientApp } from './app/client.app';
 import { RegisterClientCommandHandler } from './app/command/register-client.command-handler';
 import { UpdateClientCommandHandler } from './app/command/update-client.command-handler';
 import { GetClientsQueryHandler } from './app/query/get-clients.query-handler';
+import { GetClientQueryHandler } from './app/query/get-client.query-handler';
+import { GetClientsByIdsQueryHandler } from './app/query/get-clients-by-ids.query-handler';
 import { GetExistingClientIdsQueryHandler } from './app/query/get-existing-client-ids.query-handler';
 import { CLIENT_REPOSITORY } from './domain/port/client.repository';
 import { ClientRecord } from './infra/adapter/postgres/client.entity';
@@ -21,6 +23,8 @@ import { ClientController } from './infra/entry-point/http/client.controller';
         RegisterClientCommandHandler,
         UpdateClientCommandHandler,
         GetClientsQueryHandler,
+        GetClientQueryHandler,
+        GetClientsByIdsQueryHandler,
         GetExistingClientIdsQueryHandler,
     ],
 })

@@ -6,7 +6,8 @@ import { UserStatusValueObject } from './value-object/user-status.value-object';
 import { RoleNameValueObject } from '../../role/domain/value-object/role-name.value-object';
 
 /**
- * User represents a user in the domain model.
+ * User represents a user in the domain model. A user, whatever its role, can be linked to the client it is, to see its
+ * own contributions.
  */
 export class User {
     /**
@@ -16,6 +17,8 @@ export class User {
      * @param _password - The password of the user.
      * @param _status - The status of the user.
      * @param _role - The role of the user, which determines the modules it can use.
+     * @param _clientId - The identifier of the client the user is, or null when it is not linked to one. The client is
+     * owned by the client context, so it is referenced by its identifier.
      */
     constructor(
         private readonly _id: IdValueObject,
@@ -24,6 +27,7 @@ export class User {
         private readonly _password: PasswordValueObject,
         private readonly _status: UserStatusValueObject,
         private readonly _role: RoleNameValueObject,
+        private readonly _clientId: IdValueObject | null = null,
     ) {}
 
     /**
@@ -36,6 +40,7 @@ export class User {
         password: string,
         status: string,
         role: string,
+        clientId: string | null = null,
     ): User {
         return new User(
             IdValueObject.create(id),
@@ -44,11 +49,12 @@ export class User {
             PasswordValueObject.create(password),
             UserStatusValueObject.create(status),
             RoleNameValueObject.create(role),
+            clientId === null ? null : new IdValueObject(clientId),
         );
     }
 
     /**
-     * Registers a new User, generating its identifier and setting it as ACTIVE.
+     * Registers a new User, generating its identifier and setting it as ACTIVE. It is not linked to a client yet.
      */
     public static register(name: string, email: string, password: string, role: string): User {
         return new User(
@@ -83,5 +89,9 @@ export class User {
 
     get role(): RoleNameValueObject {
         return this._role;
+    }
+
+    get clientId(): IdValueObject | null {
+        return this._clientId;
     }
 }

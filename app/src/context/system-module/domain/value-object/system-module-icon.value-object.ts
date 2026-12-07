@@ -6,7 +6,7 @@ import { SystemModuleErrorMessages } from '../error/system-module-error.constant
 const ICON_REGEX = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /**
- * SystemModuleIconValueObject encapsulates the icon of a system module: a kebab-case key, such as "home",
+ * SystemModuleIconValueObject encapsulates the icon of a system module: a kebab-case key, such as "wallet",
  * that clients resolve against their own icon set.
  */
 export class SystemModuleIconValueObject extends StringValueObject {

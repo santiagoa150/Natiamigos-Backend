@@ -11,6 +11,7 @@ import { SystemModuleModule } from './context/system-module/system-module.module
 import { RoleModule } from './context/role/role.module';
 import { NatilleraModule } from './context/natillera/natillera.module';
 import { ClientModule } from './context/client/client.module';
+import { ContributionModule } from './context/contribution/contribution.module';
 
 @Module({
     imports: [
@@ -35,6 +36,7 @@ import { ClientModule } from './context/client/client.module';
         SystemModuleModule,
         NatilleraModule,
         ClientModule,
+        ContributionModule,
     ],
     controllers: [],
     providers: [],

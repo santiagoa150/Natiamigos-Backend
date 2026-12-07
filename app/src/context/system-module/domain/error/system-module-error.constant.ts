@@ -3,9 +3,9 @@
  */
 export const SystemModuleErrorMessages = {
     invalidName: (value: string): string =>
-        `The module name "${value}" is not valid. It must be an English word in uppercase, e.g. "HOME" or "SAVINGS_GROUPS".`,
+        `The module name "${value}" is not valid. It must be an English word in uppercase, e.g. "NATILLERA" or "SAVINGS".`,
     invalidIcon: (value: string): string =>
-        `The module icon "${value}" is not valid. It must be a kebab-case icon key, e.g. "home" or "piggy-bank".`,
+        `The module icon "${value}" is not valid. It must be a kebab-case icon key, e.g. "wallet" or "piggy-bank".`,
     userNotFound: (): string => 'The authenticated user no longer exists.',
     moduleAccessDenied: (moduleNames: readonly string[]): string =>
         moduleNames.length === 1

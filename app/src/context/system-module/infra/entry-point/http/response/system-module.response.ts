@@ -5,10 +5,10 @@ import { SystemModule } from '../../../../domain/system-module';
  * SystemModuleResponse represents a system module in the HTTP response body.
  */
 export class SystemModuleResponse {
-    @ApiProperty({ description: 'The name of the module, in uppercase English.', example: 'HOME' })
+    @ApiProperty({ description: 'The name of the module, in uppercase English.', example: 'NATILLERA' })
     name!: string;
 
-    @ApiProperty({ description: 'The kebab-case icon key of the module.', example: 'home' })
+    @ApiProperty({ description: 'The kebab-case icon key of the module.', example: 'piggy-bank' })
     icon!: string;
 
     @ApiProperty({ description: 'Whether the module is enabled.', example: true })

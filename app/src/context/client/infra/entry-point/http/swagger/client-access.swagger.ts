@@ -19,14 +19,21 @@ export const CLIENTS_MODULE = 'CLIENTS';
  */
 export const CLIENT_ACCESS_MODULES = [CLIENTS_MODULE, 'NATILLERA'];
 
+/**
+ * The modules whose role can read a single client: those with access to the clients, and CONSOLIDATED, from which the
+ * detail of a client is opened too.
+ */
+export const CLIENT_READ_MODULES = [...CLIENT_ACCESS_MODULES, 'CONSOLIDATED'];
+
 /** The module needed, besides access to the clients, to add a client to the active natillera. */
 export const NATILLERA_MODULE = 'NATILLERA';
 
 /**
  * ApiClientAccess bundles the Swagger decorators shared by every client endpoint: the access token and the
  * responses when it is missing or when the user's role grants none of the modules that give access.
+ * @param modules - The modules that give access to the endpoint; by default, those of every client endpoint.
  */
-export function ApiClientAccess(): MethodDecorator {
+export function ApiClientAccess(modules: readonly string[] = CLIENT_ACCESS_MODULES): MethodDecorator {
     return applyDecorators(
         ApiExtraModels(ExceptionResponse),
         ApiBearerAuth(),
@@ -45,14 +52,14 @@ export function ApiClientAccess(): MethodDecorator {
             },
         }),
         ApiForbiddenResponse({
-            description: `The user's role grants none of these modules: ${CLIENT_ACCESS_MODULES.join(', ')}.`,
+            description: `The user's role grants none of these modules: ${modules.join(', ')}.`,
             schema: {
                 allOf: [
                     { $ref: getSchemaPath(ExceptionResponse) },
                     {
                         properties: {
                             statusCode: { example: HttpStatus.FORBIDDEN },
-                            message: { example: SystemModuleErrorMessages.moduleAccessDenied(CLIENT_ACCESS_MODULES) },
+                            message: { example: SystemModuleErrorMessages.moduleAccessDenied(modules) },
                         },
                     },
                 ],

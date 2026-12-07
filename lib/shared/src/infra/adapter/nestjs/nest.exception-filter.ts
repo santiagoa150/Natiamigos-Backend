@@ -66,6 +66,9 @@ export class NestExceptionFilter implements ExceptionFilter {
         if (exception instanceof Exception) {
             response.message = exception.message;
             response.statusCode = exception.getStatus();
+            if (exception.code) {
+                response.code = exception.code;
+            }
         } else if (exception instanceof HttpException) {
             response.message = NestExceptionFilter.getMessageFromException(exception);
             response.statusCode = exception.getStatus();

@@ -1,0 +1,227 @@
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { QueryBus } from '@nestjs/cqrs';
+import { Exception } from '@shared/domain/error/exception';
+import { IdValueObject } from '@shared/domain/value-object/id.value-object';
+import { GetClientsByIdsQuery } from '../../client/app/query/get-clients-by-ids.query';
+import type { ClientSummary } from '../../client/app/query/get-clients-by-ids.query';
+import { EnsureNatilleraAcceptsContributionQuery } from '../../natillera/app/query/ensure-natillera-accepts-contribution.query';
+import { GetActiveNatilleraSummaryQuery } from '../../natillera/app/query/get-active-natillera-summary.query';
+import { GetNatilleraClientIdsQuery } from '../../natillera/app/query/get-natillera-client-ids.query';
+import { GetNatilleraSummaryQuery } from '../../natillera/app/query/get-natillera-summary.query';
+import type { NatilleraSummary } from '../../natillera/app/query/get-natillera-summary.query';
+import { GetUserByIdQuery } from '../../user/app/query/get-user-by-id.query';
+import type { User } from '../../user/domain/user';
+import { Contribution, ContributionSlot } from '../domain/contribution';
+import { ContributionErrorCodes, ContributionErrorMessages } from '../domain/error/contribution-error.constant';
+import { CONTRIBUTION_REPOSITORY } from '../domain/port/contribution.repository';
+import type { ContributionRepository } from '../domain/port/contribution.repository';
+
+/**
+ * ConsolidatedClient is one client of a natillera with the contributions it has made, by month.
+ */
+export interface ConsolidatedClient {
+    readonly client: ClientSummary;
+    /** Ordered by month. */
+    readonly contributions: readonly Contribution[];
+}
+
+/**
+ * Consolidated is the contributions of every client of a natillera, month by month: the natillera's ledger.
+ */
+export interface Consolidated {
+    readonly natilleraId: string;
+    /** Every client of the natillera, ordered by name, even those that have not contributed yet. */
+    readonly clients: readonly ConsolidatedClient[];
+}
+
+/**
+ * ClientStatement is what a client contributed to a natillera, month by month, with the natillera and the client.
+ */
+export interface ClientStatement {
+    readonly natillera: NatilleraSummary;
+    readonly client: ClientSummary;
+    /** Ordered by month; months without contribution are left out. */
+    readonly contributions: readonly Contribution[];
+}
+
+/**
+ * ContributionApp orchestrates the contribution use cases.
+ */
+@Injectable()
+export class ContributionApp {
+    private readonly _logger = new Logger(ContributionApp.name);
+
+    /**
+     * @param _repository - The repository used to persist and query contributions.
+     * @param _queryBus - The query bus used to ask the natillera context about its natilleras, the client context
+     * about its clients and the user context about its users.
+     */
+    constructor(
+        @Inject(CONTRIBUTION_REPOSITORY) private readonly _repository: ContributionRepository,
+        private readonly _queryBus: QueryBus,
+    ) {}
+
+    /**
+     * Finds the contributions of every client of a natillera.
+     * @param natilleraId - The identifier of the natillera.
+     * @throws Exception (404) if the natillera does not exist.
+     */
+    public async getConsolidated(natilleraId: string): Promise<Consolidated> {
+        const clientIds = await this._queryBus.execute<GetNatilleraClientIdsQuery, string[] | null>(
+            new GetNatilleraClientIdsQuery(natilleraId),
+        );
+        if (clientIds === null) {
+            throw new Exception(ContributionErrorMessages.natilleraNotFound(natilleraId), HttpStatus.NOT_FOUND);
+        }
+
+        const [clients, contributions] = await Promise.all([
+            this._queryBus.execute<GetClientsByIdsQuery, ClientSummary[]>(new GetClientsByIdsQuery(clientIds)),
+            this._repository.getByNatillera(new IdValueObject(natilleraId)),
+        ]);
+        const byClient = new Map<string, Contribution[]>();
+        for (const contribution of contributions) {
+            const clientId = contribution.clientId.toString();
+            byClient.set(clientId, [...(byClient.get(clientId) ?? []), contribution]);
+        }
+
+        return {
+            natilleraId,
+            clients: clients.map((client) => ({
+                client,
+                contributions: (byClient.get(client.id) ?? []).sort((a, b) => a.month.toNumber() - b.month.toNumber()),
+            })),
+        };
+    }
+
+    /**
+     * Finds what a client contributed to a natillera, month by month.
+     * @param natilleraId - The identifier of the natillera.
+     * @param clientId - The identifier of the client.
+     * @throws Exception (404) if the natillera or the client do not exist, or the client does not take part in it.
+     */
+    public async getStatement(natilleraId: string, clientId: string): Promise<ClientStatement> {
+        const natillera = await this._queryBus.execute<GetNatilleraSummaryQuery, NatilleraSummary | null>(
+            new GetNatilleraSummaryQuery(natilleraId),
+        );
+        if (!natillera) {
+            throw new Exception(ContributionErrorMessages.natilleraNotFound(natilleraId), HttpStatus.NOT_FOUND);
+        }
+        return this.statementOf(natillera, clientId);
+    }
+
+    /**
+     * Finds what the client a user is linked to contributed to the active natillera. Clients only see the active
+     * natillera: what they contributed to past ones is not kept for them.
+     * @param userId - The identifier of the user.
+     * @throws Exception (404) if the user is not linked to a client, no natillera is active or the client does not take
+     * part in it; each with its code.
+     */
+    public async getStatementOfUser(userId: string): Promise<ClientStatement> {
+        const user = await this._queryBus.execute<GetUserByIdQuery, User | null>(new GetUserByIdQuery(userId));
+        const clientId = user?.clientId?.toString();
+        if (!clientId) {
+            throw new Exception(
+                ContributionErrorMessages.userWithoutClient(),
+                HttpStatus.NOT_FOUND,
+                undefined,
+                ContributionErrorCodes.userWithoutClient,
+            );
+        }
+
+        const natillera = await this._queryBus.execute<GetActiveNatilleraSummaryQuery, NatilleraSummary | null>(
+            new GetActiveNatilleraSummaryQuery(),
+        );
+        if (!natillera) {
+            throw new Exception(
+                ContributionErrorMessages.noActiveNatillera(),
+                HttpStatus.NOT_FOUND,
+                undefined,
+                ContributionErrorCodes.noActiveNatillera,
+            );
+        }
+        return this.statementOf(natillera, clientId);
+    }
+
+    private async statementOf(natillera: NatilleraSummary, clientId: string): Promise<ClientStatement> {
+        if (!natillera.clientIds.includes(clientId)) {
+            throw new Exception(
+                ContributionErrorMessages.clientNotInNatillera(clientId, natillera.year),
+                HttpStatus.NOT_FOUND,
+                undefined,
+                ContributionErrorCodes.clientNotInNatillera,
+            );
+        }
+
+        const [[client], contributions] = await Promise.all([
+            this._queryBus.execute<GetClientsByIdsQuery, ClientSummary[]>(new GetClientsByIdsQuery([clientId])),
+            this._repository.getByClient(new IdValueObject(natillera.id), new IdValueObject(clientId)),
+        ]);
+        if (!client) {
+            throw new Exception(ContributionErrorMessages.clientNotFound(clientId), HttpStatus.NOT_FOUND);
+        }
+        return { natillera, client, contributions };
+    }
+
+    /**
+     * Records how much a client contributed to a natillera in a month, replacing the amount it had.
+     * @param natilleraId - The identifier of the natillera.
+     * @param clientId - The identifier of the client.
+     * @param month - The month, from 1 (January) to 11 (November).
+     * @param amount - The amount, in pesos.
+     * @returns The recorded contribution.
+     * @throws Exception (400) if the month or the amount are not valid.
+     * @throws Exception (404) if the natillera does not exist.
+     * @throws Exception (409) if the natillera is finished or the client does not take part in it.
+     */
+    public async record(
+        natilleraId: string,
+        clientId: unknown,
+        month: unknown,
+        amount: unknown,
+    ): Promise<Contribution> {
+        const contribution = Contribution.record(ContributionSlot.create(natilleraId, clientId, month), amount);
+        await this.ensureCanChange(contribution.slot);
+
+        await this._repository.save(contribution);
+        this._logger.log(
+            `Contribution of client ${contribution.clientId.toString()} for month ${contribution.month.toNumber()} ` +
+                `recorded in natillera ${natilleraId}.`,
+        );
+        return contribution;
+    }
+
+    /**
+     * Deletes the contribution of a client to a natillera for a month. Deleting one that does not exist changes nothing.
+     * @param natilleraId - The identifier of the natillera.
+     * @param clientId - The identifier of the client.
+     * @param month - The month, from 1 (January) to 11 (November).
+     * @throws Exception (400) if the month is not valid.
+     * @throws Exception (404) if the natillera does not exist.
+     * @throws Exception (409) if the natillera is finished or the client does not take part in it.
+     */
+    public async clear(natilleraId: string, clientId: unknown, month: unknown): Promise<void> {
+        const slot = ContributionSlot.create(natilleraId, clientId, month);
+        await this.ensureCanChange(slot);
+
+        await this._repository.delete(slot);
+        this._logger.log(
+            `Contribution of client ${slot.clientId.toString()} for month ${slot.month.toNumber()} deleted in ` +
+                `natillera ${natilleraId}.`,
+        );
+    }
+
+    /**
+     * Whether a client has contributed to a natillera.
+     * @param natilleraId - The identifier of the natillera.
+     * @param clientId - The identifier of the client.
+     */
+    public async hasContributions(natilleraId: string, clientId: string): Promise<boolean> {
+        return this._repository.existsForClient(new IdValueObject(natilleraId), new IdValueObject(clientId));
+    }
+
+    private async ensureCanChange(slot: ContributionSlot): Promise<void> {
+        await this._queryBus.execute(
+            new EnsureNatilleraAcceptsContributionQuery(slot.natilleraId.toString(), slot.clientId.toString()),
+        );
+    }
+}

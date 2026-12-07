@@ -45,6 +45,13 @@ export interface ClientRepository {
     search(search: ClientSearch): Promise<Page<Client>>;
 
     /**
+     * Finds the clients with the given identifiers, ordered by name like search.
+     * @param ids - The identifiers to look for.
+     * @returns The clients that exist.
+     */
+    getByIds(ids: readonly string[]): Promise<Client[]>;
+
+    /**
      * Finds which of the given identifiers belong to existing clients.
      * @param ids - The identifiers to look for.
      * @returns The identifiers that exist.

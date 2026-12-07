@@ -8,8 +8,11 @@ import { CreateNatilleraCommandHandler } from './app/command/create-natillera.co
 import { FinishNatilleraCommandHandler } from './app/command/finish-natillera.command-handler';
 import { RemoveClientFromActiveNatilleraCommandHandler } from './app/command/remove-client-from-active-natillera.command-handler';
 import { EnsureActiveNatilleraAcceptsClientQueryHandler } from './app/query/ensure-active-natillera-accepts-client.query-handler';
+import { EnsureNatilleraAcceptsContributionQueryHandler } from './app/query/ensure-natillera-accepts-contribution.query-handler';
 import { GetNatillerasQueryHandler } from './app/query/get-natilleras.query-handler';
 import { GetNatilleraClientIdsQueryHandler } from './app/query/get-natillera-client-ids.query-handler';
+import { GetNatilleraSummaryQueryHandler } from './app/query/get-natillera-summary.query-handler';
+import { GetActiveNatilleraSummaryQueryHandler } from './app/query/get-active-natillera-summary.query-handler';
 import { NATILLERA_REPOSITORY } from './domain/port/natillera.repository';
 import { NatilleraRecord } from './infra/adapter/postgres/natillera.entity';
 import { NatilleraClientRecord } from './infra/adapter/postgres/natillera-client.entity';
@@ -28,7 +31,10 @@ import { NatilleraController } from './infra/entry-point/http/natillera.controll
         RemoveClientFromActiveNatilleraCommandHandler,
         GetNatillerasQueryHandler,
         GetNatilleraClientIdsQueryHandler,
+        GetNatilleraSummaryQueryHandler,
+        GetActiveNatilleraSummaryQueryHandler,
         EnsureActiveNatilleraAcceptsClientQueryHandler,
+        EnsureNatilleraAcceptsContributionQueryHandler,
     ],
 })
 export class NatilleraModule {}

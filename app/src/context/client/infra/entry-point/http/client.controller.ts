@@ -14,13 +14,15 @@ import {
 import { Client } from '../../../domain/client';
 import { RegisterClientCommand } from '../../../app/command/register-client.command';
 import { UpdateClientCommand } from '../../../app/command/update-client.command';
+import { GetClientQuery } from '../../../app/query/get-client.query';
 import { GetClientsQuery } from '../../../app/query/get-clients.query';
 import { GetClientsRequest } from './request/get-clients.request';
 import { RegisterClientRequest } from './request/register-client.request';
 import { UpdateClientRequest } from './request/update-client.request';
 import { ClientPageResponse } from './response/client-page.response';
 import { ClientResponse } from './response/client.response';
-import { CLIENT_ACCESS_MODULES, NATILLERA_MODULE } from './swagger/client-access.swagger';
+import { CLIENT_ACCESS_MODULES, CLIENT_READ_MODULES, NATILLERA_MODULE } from './swagger/client-access.swagger';
+import { ApiGetClient } from './swagger/get-client.swagger';
 import { ApiGetClients } from './swagger/get-clients.swagger';
 import { ApiRegisterClient } from './swagger/register-client.swagger';
 import { ApiUpdateClient } from './swagger/update-client.swagger';
@@ -28,7 +30,7 @@ import { ApiUpdateClient } from './swagger/update-client.swagger';
 /**
  * ClientController exposes the HTTP endpoints for the Client context. Every endpoint requires an access token whose
  * user has a role that grants the CLIENTS or the NATILLERA module; adding a client to the active natillera also needs
- * the NATILLERA module.
+ * the NATILLERA module. A single client can also be read with the CONSOLIDATED module.
  */
 @ApiTags('Clients')
 @Controller('clients')
@@ -59,6 +61,19 @@ export class ClientController {
             }),
         );
         return ClientPageResponse.fromDomain(page);
+    }
+
+    /**
+     * Finds a client by its identifier.
+     * @param id - The identifier of the client.
+     */
+    @Get(':id')
+    @HttpCode(HttpStatus.OK)
+    @RequireSystemModule(...CLIENT_READ_MODULES)
+    @ApiGetClient()
+    public async getById(@Param('id') id: string): Promise<ClientResponse> {
+        const client = await this._queryBus.execute<GetClientQuery, Client>(new GetClientQuery(id));
+        return ClientResponse.fromDomain(client);
     }
 
     /**

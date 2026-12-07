@@ -7,7 +7,7 @@ const NAME_REGEX = /^[A-Z]+(_[A-Z]+)*$/;
 
 /**
  * SystemModuleNameValueObject encapsulates the name of a system module: an English word (or words joined by "_")
- * in uppercase, such as "HOME". The name is also the stable key clients use to identify the module.
+ * in uppercase, such as "NATILLERA". The name is also the stable key clients use to identify the module.
  */
 export class SystemModuleNameValueObject extends StringValueObject {
     /**
