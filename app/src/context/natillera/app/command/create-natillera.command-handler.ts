@@ -19,6 +19,6 @@ export class CreateNatilleraCommandHandler implements ICommandHandler<CreateNati
      * @returns The newly created natillera.
      */
     public async execute(command: CreateNatilleraCommand): Promise<Natillera> {
-        return this._natilleraApp.create(command.year, command.terms, command.status);
+        return this._natilleraApp.create(command.year, command.terms, command.clientIds, command.status);
     }
 }

@@ -34,6 +34,17 @@ export class NatilleraResponse {
     @ApiProperty({ description: 'The loan interest, as a monthly percentage from 0 to 100.', example: 2.5 })
     loanInterestPercentage!: number;
 
+    @ApiProperty({ description: 'The most clients the natillera can have.', example: 30 })
+    clientLimit!: number;
+
+    @ApiProperty({
+        description: 'The identifiers of the clients that take part in the natillera.',
+        type: String,
+        isArray: true,
+        example: ['b3d9f1e2-...'],
+    })
+    clientIds!: string[];
+
     /**
      * Creates a NatilleraResponse from a Natillera domain entity.
      * @param natillera - The domain entity to convert.
@@ -48,6 +59,8 @@ export class NatilleraResponse {
         response.penaltyFreeDays = natillera.penaltyFreeDays.toNumber();
         response.latePenaltyPerWeek = natillera.latePenaltyPerWeek.toNumber();
         response.loanInterestPercentage = natillera.loanInterestPercentage.toNumber();
+        response.clientLimit = natillera.clientLimit.toNumber();
+        response.clientIds = natillera.clientIds.map((clientId) => clientId.toString());
         return response;
     }
 }

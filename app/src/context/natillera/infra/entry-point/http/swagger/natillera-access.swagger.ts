@@ -43,7 +43,7 @@ export function ApiNatilleraAccess(): MethodDecorator {
                     {
                         properties: {
                             statusCode: { example: HttpStatus.FORBIDDEN },
-                            message: { example: SystemModuleErrorMessages.moduleAccessDenied(NATILLERA_MODULE) },
+                            message: { example: SystemModuleErrorMessages.moduleAccessDenied([NATILLERA_MODULE]) },
                         },
                     },
                 ],

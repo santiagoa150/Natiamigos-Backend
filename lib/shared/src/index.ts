@@ -8,6 +8,7 @@ export * from './shared.module';
  */
 export * from './domain/error/exception';
 export * from './domain/error/shared-error.constant';
+export * from './domain/pagination/pagination';
 export * from './domain/port/crypto.repository';
 export * from './domain/value-object';
 

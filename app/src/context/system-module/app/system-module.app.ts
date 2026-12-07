@@ -64,12 +64,12 @@ export class SystemModuleApp {
     }
 
     /**
-     * Whether a user can use a module: the module is enabled and the user's role grants it.
+     * Whether a user can use at least one of the given modules: the module is enabled and the user's role grants it.
      * @param userId - The unique identifier of the user.
-     * @param moduleName - The name of the module.
+     * @param moduleNames - The names of the modules.
      */
-    public async userHas(userId: string, moduleName: string): Promise<boolean> {
+    public async userHasAny(userId: string, moduleNames: readonly string[]): Promise<boolean> {
         const { modules } = await this.getForUser(userId);
-        return modules.some((module) => module.name.toString() === moduleName);
+        return modules.some((module) => moduleNames.includes(module.name.toString()));
     }
 }

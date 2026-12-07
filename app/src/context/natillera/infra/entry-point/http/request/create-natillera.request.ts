@@ -45,4 +45,17 @@ export class CreateNatilleraRequest {
         example: 2.5,
     })
     loanInterestPercentage!: number;
+
+    @ApiProperty({ description: 'The most clients the natillera can have, from 1 to 10000.', example: 30 })
+    clientLimit!: number;
+
+    @ApiProperty({
+        description:
+            'The identifiers of the clients that take part in the natillera: at least one and at most the client ' +
+            'limit. Every client must exist; repeated identifiers are counted once.',
+        type: String,
+        isArray: true,
+        example: ['b3d9f1e2-...'],
+    })
+    clientIds!: string[];
 }

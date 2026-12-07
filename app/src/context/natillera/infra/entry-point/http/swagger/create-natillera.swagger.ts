@@ -25,7 +25,9 @@ export function ApiCreateNatillera(): MethodDecorator {
         ApiExtraModels(ExceptionResponse),
         ApiNatilleraAccess(),
         ApiOperation({
-            summary: 'Starts the natillera of a year, with the terms it is run by. ' + 'Requires the NATILLERA module.',
+            summary:
+                'Starts the natillera of a year, with the terms it is run by and the clients that take part in it. ' +
+                'Requires the NATILLERA module.',
         }),
         ApiBody({ type: CreateNatilleraRequest }),
         ApiCreatedResponse({ description: 'The natillera was created successfully.', type: NatilleraResponse }),
@@ -78,6 +80,38 @@ export function ApiCreateNatillera(): MethodDecorator {
                                 success: false,
                                 statusCode: HttpStatus.BAD_REQUEST,
                                 message: NatilleraErrorMessages.invalidPenaltyFreeDays(40, 31),
+                            },
+                        },
+                        invalidClientLimit: {
+                            summary: 'Invalid client limit',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.BAD_REQUEST,
+                                message: NatilleraErrorMessages.invalidClientLimit(0, 10000),
+                            },
+                        },
+                        noClients: {
+                            summary: 'No clients',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.BAD_REQUEST,
+                                message: NatilleraErrorMessages.noClients(),
+                            },
+                        },
+                        clientLimitExceeded: {
+                            summary: 'More clients than the limit',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.BAD_REQUEST,
+                                message: NatilleraErrorMessages.clientLimitExceeded(32, 30),
+                            },
+                        },
+                        clientsNotFound: {
+                            summary: 'Unknown clients',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.BAD_REQUEST,
+                                message: NatilleraErrorMessages.clientsNotFound(['b3d9f1e2-...']),
                             },
                         },
                     },

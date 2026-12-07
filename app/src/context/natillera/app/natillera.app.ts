@@ -1,5 +1,8 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { QueryBus } from '@nestjs/cqrs';
 import { Exception } from '@shared/domain/error/exception';
+import { IdValueObject } from '@shared/domain/value-object/id.value-object';
+import { GetExistingClientIdsQuery } from '../../client/app/query/get-existing-client-ids.query';
 import { Natillera } from '../domain/natillera';
 import type { NatilleraTerms } from '../domain/natillera';
 import { NatilleraErrorMessages } from '../domain/error/natillera-error.constant';
@@ -16,23 +19,38 @@ export class NatilleraApp {
 
     /**
      * @param _repository - The repository used to persist and query natilleras.
+     * @param _queryBus - The query bus used to ask the client context which clients exist.
      */
-    constructor(@Inject(NATILLERA_REPOSITORY) private readonly _repository: NatilleraRepository) {}
+    constructor(
+        @Inject(NATILLERA_REPOSITORY) private readonly _repository: NatilleraRepository,
+        private readonly _queryBus: QueryBus,
+    ) {}
 
     /**
-     * Creates the natillera of a year, validating its terms through the domain. The year must not have a natillera
-     * yet, and an ACTIVE natillera can only be created when no other one is active.
+     * Creates the natillera of a year with the clients that take part in it, validating its terms through the domain.
+     * The year must not have a natillera yet, every client must exist, and an ACTIVE natillera can only be created
+     * when no other one is active.
      * @param year - The year of the natillera.
      * @param terms - The rules the natillera is run by.
+     * @param clientIds - The identifiers of the clients that take part in the natillera.
      * @param status - The status of the natillera; ACTIVE when omitted, FINISHED to record a past year.
      * @returns The newly created natillera.
      */
-    public async create(year: number, terms: NatilleraTerms, status?: string): Promise<Natillera> {
-        const natillera = Natillera.register(year, terms, status);
+    public async create(year: number, terms: NatilleraTerms, clientIds: unknown, status?: string): Promise<Natillera> {
+        const natillera = Natillera.register(year, terms, clientIds, status);
 
-        const existing = await this._repository.getByYear(natillera.year);
-        if (existing) {
+        const sameYear = await this._repository.getByYear(natillera.year);
+        if (sameYear) {
             throw new Exception(NatilleraErrorMessages.yearAlreadyExists(year), HttpStatus.CONFLICT);
+        }
+
+        const requested = natillera.clientIds.map((clientId) => clientId.toString());
+        const existing = new Set(
+            await this._queryBus.execute<GetExistingClientIdsQuery, string[]>(new GetExistingClientIdsQuery(requested)),
+        );
+        const missing = requested.filter((clientId) => !existing.has(clientId));
+        if (missing.length > 0) {
+            throw new Exception(NatilleraErrorMessages.clientsNotFound(missing), HttpStatus.BAD_REQUEST);
         }
 
         if (natillera.status.isActive()) {
@@ -46,7 +64,9 @@ export class NatilleraApp {
         }
 
         await this._repository.create(natillera);
-        this._logger.log(`Natillera of ${year} created with status ${natillera.status.toString()}.`);
+        this._logger.log(
+            `Natillera of ${year} created with status ${natillera.status.toString()} and ${requested.length} clients.`,
+        );
         return natillera;
     }
 
@@ -65,6 +85,81 @@ export class NatilleraApp {
         await this._repository.update(natillera);
         this._logger.log(`Natillera of ${year} finished.`);
         return natillera;
+    }
+
+    /**
+     * Adds a client to the active natillera, if it is not full. Adding a client that already takes part in it changes
+     * nothing.
+     * @param clientId - The identifier of the client.
+     * @returns The active natillera, with the client.
+     * @throws Exception (404) if the client does not exist.
+     * @throws Exception (409) if no natillera is active or it is full.
+     */
+    public async addClientToActive(clientId: string): Promise<Natillera> {
+        const natillera = await this.getActiveOrFail();
+        const id = new IdValueObject(clientId);
+        if (natillera.hasClient(id)) {
+            return natillera;
+        }
+
+        const existing = await this._queryBus.execute<GetExistingClientIdsQuery, string[]>(
+            new GetExistingClientIdsQuery([clientId]),
+        );
+        if (!existing.includes(clientId)) {
+            throw new Exception(NatilleraErrorMessages.clientsNotFound([clientId]), HttpStatus.NOT_FOUND);
+        }
+
+        natillera.addClient(id);
+        await this._repository.addClient(natillera, id);
+        this._logger.log(`Client ${clientId} added to the natillera of ${natillera.year.toNumber()}.`);
+        return natillera;
+    }
+
+    /**
+     * Removes a client from the active natillera. Removing a client that does not take part in it changes nothing.
+     * @param clientId - The identifier of the client.
+     * @returns The active natillera, without the client.
+     * @throws Exception (409) if no natillera is active or the client is its last one.
+     */
+    public async removeClientFromActive(clientId: string): Promise<Natillera> {
+        const natillera = await this.getActiveOrFail();
+        const id = new IdValueObject(clientId);
+        if (!natillera.hasClient(id)) {
+            return natillera;
+        }
+
+        natillera.removeClient(id);
+        await this._repository.removeClient(natillera, id);
+        this._logger.log(`Client ${clientId} removed from the natillera of ${natillera.year.toNumber()}.`);
+        return natillera;
+    }
+
+    /**
+     * Checks that a client could join the active natillera now, before it is registered.
+     * @param clientId - The identifier the client has, or will have.
+     * @throws Exception (409) if no natillera is active, the client already takes part in it or it is full.
+     */
+    public async ensureActiveAcceptsClient(clientId: string): Promise<void> {
+        const natillera = await this.getActiveOrFail();
+        natillera.ensureCanAddClient(new IdValueObject(clientId));
+    }
+
+    private async getActiveOrFail(): Promise<Natillera> {
+        const natillera = await this._repository.getActive();
+        if (!natillera) {
+            throw new Exception(NatilleraErrorMessages.noActive(), HttpStatus.CONFLICT);
+        }
+        return natillera;
+    }
+
+    /**
+     * Finds the clients that take part in a natillera.
+     * @param natilleraId - The identifier of the natillera.
+     * @returns The identifiers of its clients, or null if the natillera does not exist.
+     */
+    public async getClientIds(natilleraId: string): Promise<string[] | null> {
+        const natillera = await this._repository.getById(new IdValueObject(natilleraId));
+        return natillera ? natillera.clientIds.map((clientId) => clientId.toString()) : null;
     }
 
     /**

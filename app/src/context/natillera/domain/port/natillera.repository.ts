@@ -1,3 +1,4 @@
+import { IdValueObject } from '@shared/domain/value-object/id.value-object';
 import { Natillera } from '../natillera';
 import { NatilleraYearValueObject } from '../value-object/natillera-year.value-object';
 
@@ -20,6 +21,24 @@ export interface NatilleraRepository {
     update(natillera: Natillera): Promise<void>;
 
     /**
+     * Persists a client that has just joined a natillera. It must refuse the client if, meanwhile, the natillera
+     * reached its client limit, so two clients joining at once cannot go past it.
+     * @param natillera - The natillera the client joined.
+     * @param clientId - The identifier of the client.
+     * @throws Exception (409) if the natillera is already full.
+     */
+    addClient(natillera: Natillera, clientId: IdValueObject): Promise<void>;
+
+    /**
+     * Persists a client that has just left a natillera. It must refuse it if, meanwhile, it became the natillera's
+     * last client, so two clients leaving at once cannot leave it empty.
+     * @param natillera - The natillera the client left.
+     * @param clientId - The identifier of the client.
+     * @throws Exception (409) if the client is the natillera's last one.
+     */
+    removeClient(natillera: Natillera, clientId: IdValueObject): Promise<void>;
+
+    /**
      * Finds the active natillera.
      * @returns The active natillera, or null if there is none.
      */
@@ -30,6 +49,13 @@ export interface NatilleraRepository {
      * @returns The natilleras, from the most recent year to the oldest.
      */
     getAll(): Promise<Natillera[]>;
+
+    /**
+     * Finds a natillera by its identifier.
+     * @param id - The identifier of the natillera.
+     * @returns The matching natillera, or null if none was found.
+     */
+    getById(id: IdValueObject): Promise<Natillera | null>;
 
     /**
      * Finds the natillera of a year.

@@ -1,5 +1,6 @@
-import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
+import { Column, Entity, Index, OneToMany, PrimaryColumn } from 'typeorm';
 import { NumericTransformer } from '@shared/infra/adapter/postgres/numeric.transformer';
+import { NatilleraClientRecord } from './natillera-client.entity';
 
 /**
  * NatilleraRecord represents the shape of a natillera row persisted in PostgreSQL.
@@ -36,4 +37,10 @@ export class NatilleraRecord {
         transformer: NumericTransformer,
     })
     loanInterestPercentage!: number;
+
+    @Column({ name: 'client_limit', type: 'integer' })
+    clientLimit!: number;
+
+    @OneToMany(() => NatilleraClientRecord, (natilleraClient) => natilleraClient.natillera)
+    clients?: NatilleraClientRecord[];
 }

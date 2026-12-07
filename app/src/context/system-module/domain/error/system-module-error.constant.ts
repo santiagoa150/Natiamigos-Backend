@@ -7,5 +7,8 @@ export const SystemModuleErrorMessages = {
     invalidIcon: (value: string): string =>
         `The module icon "${value}" is not valid. It must be a kebab-case icon key, e.g. "home" or "piggy-bank".`,
     userNotFound: (): string => 'The authenticated user no longer exists.',
-    moduleAccessDenied: (moduleName: string): string => `Your role does not have access to the ${moduleName} module.`,
+    moduleAccessDenied: (moduleNames: readonly string[]): string =>
+        moduleNames.length === 1
+            ? `Your role does not have access to the ${moduleNames[0]} module.`
+            : `Your role does not have access to any of these modules: ${moduleNames.join(', ')}.`,
 };

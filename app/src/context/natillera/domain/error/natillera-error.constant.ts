@@ -12,9 +12,27 @@ export const NatilleraErrorMessages = {
         `The penalty-free days "${String(value)}" are not valid. They must be a whole number between 0 and ${max}.`,
     invalidStatus: (value: unknown, validStatuses: string[]): string =>
         `The natillera status "${String(value)}" is not valid. It must be one of: ${validStatuses.join(', ')}.`,
+    invalidClientLimit: (value: unknown, max: number): string =>
+        `The client limit "${String(value)}" is not valid. It must be a whole number between 1 and ${max}.`,
+    invalidClientIds: (): string => 'The clients are not valid. They must be a list of client identifiers.',
+    noClients: (): string => 'A natillera needs at least one client.',
+    clientLimitExceeded: (count: number, limit: number): string =>
+        `The natillera has ${count} clients, but its limit is ${limit}. Remove clients or raise the limit.`,
+    clientsNotFound: (ids: readonly string[]): string => `These clients do not exist: ${ids.join(', ')}.`,
     yearAlreadyExists: (year: number): string => `The natillera of ${year} already exists.`,
     activeAlreadyExists: (year: number): string =>
         `The natillera of ${year} is still active. Finish it before starting another active natillera.`,
     notFound: (year: number): string => `The natillera of ${year} does not exist.`,
     alreadyFinished: (year: number): string => `The natillera of ${year} is already finished.`,
+    noActive: (): string => 'There is no active natillera to add the client to.',
+    finishedClientsLocked: (year: number): string =>
+        `The natillera of ${year} is finished, so its clients cannot change.`,
+    clientAlreadyJoined: (clientId: string, year: number): string =>
+        `The client "${clientId}" already takes part in the natillera of ${year}.`,
+    clientNotJoined: (clientId: string, year: number): string =>
+        `The client "${clientId}" does not take part in the natillera of ${year}.`,
+    lastClient: (year: number): string =>
+        `The natillera of ${year} needs at least one client, so its last client cannot be removed.`,
+    clientLimitReached: (year: number, limit: number): string =>
+        `The natillera of ${year} is full: it already has ${limit} clients, its limit.`,
 };
