@@ -13,14 +13,7 @@
       "sourceRoot": "app/src",
       "entryFile": "main",
       "compilerOptions": {
-        "tsConfigPath": "./app/tsconfig.app.json",
-        "assets": [
-          {
-            "watchAssets": true,
-            "include": "**/.env*",
-            "outDir": "dist/app"
-          }
-        ]
+        "tsConfigPath": "./app/tsconfig.app.json"
       }
     },
     "shared": {

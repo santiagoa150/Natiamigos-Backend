@@ -1,0 +1,20 @@
+# Only what the image build needs gets into the Docker build context.
+
+# Secrets: never baked into an image. The container gets its configuration from environment variables.
+**/.env
+**/.env.*
+
+# Installed and built locally; the image installs and builds its own.
+node_modules
+dist
+coverage
+
+# Tooling and documentation the image does not use.
+.git
+.husky
+.vscode
+test
+*.md
+docker-compose.yml
+Dockerfile
+.dockerignore
