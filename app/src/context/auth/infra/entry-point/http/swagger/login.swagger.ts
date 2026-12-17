@@ -2,6 +2,7 @@ import { applyDecorators, HttpStatus } from '@nestjs/common';
 import {
     ApiBody,
     ApiExtraModels,
+    ApiForbiddenResponse,
     ApiInternalServerErrorResponse,
     ApiOkResponse,
     ApiOperation,
@@ -37,6 +38,20 @@ export function ApiLogin(): MethodDecorator {
                         properties: {
                             statusCode: { example: HttpStatus.UNAUTHORIZED },
                             message: { example: AuthErrorMessages.invalidCredentials() },
+                        },
+                    },
+                ],
+            },
+        }),
+        ApiForbiddenResponse({
+            description: 'The email and the password are right, but the user is inactive.',
+            schema: {
+                allOf: [
+                    { $ref: getSchemaPath(ExceptionResponse) },
+                    {
+                        properties: {
+                            statusCode: { example: HttpStatus.FORBIDDEN },
+                            message: { example: AuthErrorMessages.userInactive() },
                         },
                     },
                 ],

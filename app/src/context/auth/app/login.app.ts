@@ -28,15 +28,21 @@ export class LoginApp {
     /**
      * Logs in a user, returning a new pair of access and refresh tokens.
      * The error thrown when the email or the password is not valid is intentionally the same,
-     * to avoid leaking whether a given email is registered.
+     * to avoid leaking whether a given email is registered. Whether the user is inactive is only told once the
+     * password is proven right.
      * @param email - The email of the user.
      * @param password - The password of the user.
      * @returns The issued access and refresh tokens.
+     * @throws Exception (401) if the email or the password is not valid.
+     * @throws Exception (403) if the user is inactive.
      */
     public async login(email: string, password: string): Promise<AuthTokens> {
         const user = await this._queryBus.execute<GetUserByEmailQuery, User | null>(new GetUserByEmailQuery(email));
         if (!user || !(await this._cryptoRepository.compare(password, user.password.toString()))) {
             throw new Exception(AuthErrorMessages.invalidCredentials(), HttpStatus.UNAUTHORIZED);
+        }
+        if (!user.status.isActive()) {
+            throw new Exception(AuthErrorMessages.userInactive(), HttpStatus.FORBIDDEN);
         }
 
         return this._tokenRepository.generateTokens({ sub: user.id.toString(), email: user.email.toString() });

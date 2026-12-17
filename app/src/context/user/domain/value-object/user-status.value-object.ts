@@ -39,6 +39,13 @@ export class UserStatusValueObject extends StringValueObject {
     }
 
     /**
+     * Whether the status is ACTIVE, the only one that lets the user sign in.
+     */
+    public isActive(): boolean {
+        return this.toString() === UserStatus.ACTIVE.toString();
+    }
+
+    /**
      * Validates that the given value is one of the valid user statuses.
      * @param value - The user status to validate.
      */

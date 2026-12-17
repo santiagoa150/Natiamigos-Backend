@@ -25,7 +25,8 @@ export function ApiRefreshToken(): MethodDecorator {
         ApiCookieAuth(REFRESH_TOKEN_COOKIE),
         ApiOkResponse({ description: 'A new access token was issued successfully.', type: RefreshTokenResponse }),
         ApiUnauthorizedResponse({
-            description: 'The refresh token cookie is missing, not valid or has expired.',
+            description:
+                'The refresh token cookie is missing, not valid or has expired, or its user no longer exists or is inactive.',
             schema: {
                 allOf: [
                     { $ref: getSchemaPath(ExceptionResponse) },
