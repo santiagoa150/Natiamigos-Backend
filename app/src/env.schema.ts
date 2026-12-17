@@ -1,7 +1,7 @@
 import * as Joi from 'joi';
 
 /**
- * Schema for validating environment variables in the Gateway application.
+ * Schema for validating the environment variables of the API; every variable is required.
  */
 export const EnvSchema = Joi.object({
     APP_PORT: Joi.number().port(),
