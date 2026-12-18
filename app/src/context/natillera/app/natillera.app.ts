@@ -1,6 +1,8 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import { Exception } from '@shared/domain/error/exception';
+import { LOCK_REPOSITORY } from '@shared/domain/port/lock.repository';
+import type { LockRepository } from '@shared/domain/port/lock.repository';
 import { IdValueObject } from '@shared/domain/value-object/id.value-object';
 import { GetExistingClientIdsQuery } from '../../client/app/query/get-existing-client-ids.query';
 import { ClientHasContributionsQuery } from '../../contribution/app/query/client-has-contributions.query';
@@ -11,6 +13,7 @@ import { NATILLERA_REPOSITORY } from '../domain/port/natillera.repository';
 import type { NatilleraRepository } from '../domain/port/natillera.repository';
 import { NatilleraYearValueObject } from '../domain/value-object/natillera-year.value-object';
 import type { NatilleraSummary } from './query/get-natillera-summary.query';
+import { natilleraClientLockKey } from './natillera-client.lock';
 
 /**
  * NatilleraApp orchestrates the natillera use cases.
@@ -23,10 +26,12 @@ export class NatilleraApp {
      * @param _repository - The repository used to persist and query natilleras.
      * @param _queryBus - The query bus used to ask the client context which clients exist, and the contribution
      * context whether a client has contributed.
+     * @param _lockRepository - Keeps removing a client from running at the same time as recording its contributions.
      */
     constructor(
         @Inject(NATILLERA_REPOSITORY) private readonly _repository: NatilleraRepository,
         private readonly _queryBus: QueryBus,
+        @Inject(LOCK_REPOSITORY) private readonly _lockRepository: LockRepository,
     ) {}
 
     /**
@@ -120,10 +125,12 @@ export class NatilleraApp {
 
     /**
      * Removes a client from the active natillera. Removing a client that does not take part in it changes nothing.
-     * A client that already contributed to it stays, so its contributions are not left out of the natillera.
+     * A client that already contributed to it stays, so its contributions are not left out of the natillera. The check
+     * and the removal hold the natillera-client lock, so no contribution of the client is recorded in between.
      * @param clientId - The identifier of the client.
      * @returns The active natillera, without the client.
-     * @throws Exception (409) if no natillera is active, the client is its last one or it has contributions.
+     * @throws Exception (409) if no natillera is active, the client is its last one or it has contributions, or a
+     * contribution of the client is being recorded for too long.
      */
     public async removeClientFromActive(clientId: string): Promise<Natillera> {
         const natillera = await this.getActiveOrFail();
@@ -132,20 +139,23 @@ export class NatilleraApp {
             return natillera;
         }
 
-        const hasContributions = await this._queryBus.execute<ClientHasContributionsQuery, boolean>(
-            new ClientHasContributionsQuery(natillera.id.toString(), clientId),
-        );
-        if (hasContributions) {
-            throw new Exception(
-                NatilleraErrorMessages.clientHasContributions(clientId, natillera.year.toNumber()),
-                HttpStatus.CONFLICT,
-                undefined,
-                NatilleraErrorCodes.clientHasContributions,
+        const natilleraId = natillera.id.toString();
+        await this._lockRepository.runExclusive(natilleraClientLockKey(natilleraId, clientId), async () => {
+            const hasContributions = await this._queryBus.execute<ClientHasContributionsQuery, boolean>(
+                new ClientHasContributionsQuery(natilleraId, clientId),
             );
-        }
+            if (hasContributions) {
+                throw new Exception(
+                    NatilleraErrorMessages.clientHasContributions(clientId, natillera.year.toNumber()),
+                    HttpStatus.CONFLICT,
+                    undefined,
+                    NatilleraErrorCodes.clientHasContributions,
+                );
+            }
 
-        natillera.removeClient(id);
-        await this._repository.removeClient(natillera, id);
+            natillera.removeClient(id);
+            await this._repository.removeClient(natillera, id);
+        });
         this._logger.log(`Client ${clientId} removed from the natillera of ${natillera.year.toNumber()}.`);
         return natillera;
     }

@@ -1,6 +1,8 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import { Exception } from '@shared/domain/error/exception';
+import { LOCK_REPOSITORY } from '@shared/domain/port/lock.repository';
+import type { LockRepository } from '@shared/domain/port/lock.repository';
 import { IdValueObject } from '@shared/domain/value-object/id.value-object';
 import { GetClientsByIdsQuery } from '../../client/app/query/get-clients-by-ids.query';
 import type { ClientSummary } from '../../client/app/query/get-clients-by-ids.query';
@@ -8,6 +10,7 @@ import { EnsureNatilleraAcceptsContributionQuery } from '../../natillera/app/que
 import { GetActiveNatilleraSummaryQuery } from '../../natillera/app/query/get-active-natillera-summary.query';
 import { GetNatilleraClientIdsQuery } from '../../natillera/app/query/get-natillera-client-ids.query';
 import { GetNatilleraSummaryQuery } from '../../natillera/app/query/get-natillera-summary.query';
+import { natilleraClientLockKey } from '../../natillera/app/natillera-client.lock';
 import type { NatilleraSummary } from '../../natillera/app/query/get-natillera-summary.query';
 import { GetUserByIdQuery } from '../../user/app/query/get-user-by-id.query';
 import type { User } from '../../user/domain/user';
@@ -55,10 +58,13 @@ export class ContributionApp {
      * @param _repository - The repository used to persist and query contributions.
      * @param _queryBus - The query bus used to ask the natillera context about its natilleras, the client context
      * about its clients and the user context about its users.
+     * @param _lockRepository - Keeps recording a contribution from running at the same time as removing its client from
+     * the natillera.
      */
     constructor(
         @Inject(CONTRIBUTION_REPOSITORY) private readonly _repository: ContributionRepository,
         private readonly _queryBus: QueryBus,
+        @Inject(LOCK_REPOSITORY) private readonly _lockRepository: LockRepository,
     ) {}
 
     /**
@@ -163,7 +169,8 @@ export class ContributionApp {
     }
 
     /**
-     * Records how much a client contributed to a natillera in a month, replacing the amount it had.
+     * Records how much a client contributed to a natillera in a month, replacing the amount it had. The check and the
+     * save hold the natillera-client lock, so the client is not removed from the natillera in between.
      * @param natilleraId - The identifier of the natillera.
      * @param clientId - The identifier of the client.
      * @param month - The month, from 1 (January) to 11 (November).
@@ -171,7 +178,8 @@ export class ContributionApp {
      * @returns The recorded contribution.
      * @throws Exception (400) if the month or the amount are not valid.
      * @throws Exception (404) if the natillera does not exist.
-     * @throws Exception (409) if the natillera is finished or the client does not take part in it.
+     * @throws Exception (409) if the natillera is finished, the client does not take part in it or the client is being
+     * removed from it for too long.
      */
     public async record(
         natilleraId: string,
@@ -180,9 +188,11 @@ export class ContributionApp {
         amount: unknown,
     ): Promise<Contribution> {
         const contribution = Contribution.record(ContributionSlot.create(natilleraId, clientId, month), amount);
-        await this.ensureCanChange(contribution.slot);
-
-        await this._repository.save(contribution);
+        const lockKey = natilleraClientLockKey(natilleraId, contribution.clientId.toString());
+        await this._lockRepository.runExclusive(lockKey, async () => {
+            await this.ensureCanChange(contribution.slot);
+            await this._repository.save(contribution);
+        });
         this._logger.log(
             `Contribution of client ${contribution.clientId.toString()} for month ${contribution.month.toNumber()} ` +
                 `recorded in natillera ${natilleraId}.`,
