@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { IsNotEmpty, IsString } from 'class-validator';
 import { RoleName } from '../../../../../role/domain/value-object/role-name.value-object';
 
 /**
@@ -9,18 +10,24 @@ export class RegisterUserRequest {
         description: 'The name of the user.',
         example: 'John Doe',
     })
+    @IsString()
+    @IsNotEmpty()
     name!: string;
 
     @ApiProperty({
         description: 'The email of the user.',
         example: 'john.doe@example.com',
     })
+    @IsString()
+    @IsNotEmpty()
     email!: string;
 
     @ApiProperty({
         description: 'The password of the user.',
         example: 'P@ssw0rd!',
     })
+    @IsString()
+    @IsNotEmpty()
     password!: string;
 
     @ApiProperty({
@@ -28,5 +35,7 @@ export class RegisterUserRequest {
         enum: RoleName,
         example: RoleName.CLIENT,
     })
+    @IsString()
+    @IsNotEmpty()
     role!: string;
 }
