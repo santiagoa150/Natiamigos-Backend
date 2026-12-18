@@ -29,6 +29,8 @@ Los usuarios se crean con `POST /api/users` y el header `x-api-key` (el `API_KEY
 | `yarn start:dev` | Arranca la API y la recompila al cambiar el código. Tras editar el `.env`, reiníciala. |
 | `yarn build` / `yarn start:prod` | Compila a `dist/` y arranca lo compilado. |
 | `yarn lint` / `yarn format` | ESLint y Prettier. |
+| `yarn test` / `yarn test:cov` | Pruebas unitarias; con cobertura (mínimo 90%, el informe queda en `coverage/`). |
+| `yarn test:e2e` | Pruebas de la API completa por HTTP. Necesita el PostgreSQL de `docker compose`: crea la base `natiamigos_e2e`, la usa y la borra (no toca `natiamigos`). |
 | `yarn migration:show` / `yarn migration:run` | Estado y ejecución de las migraciones. |
 
 ## Imagen Docker

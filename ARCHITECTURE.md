@@ -50,13 +50,16 @@ Todas las rutas llevan el prefijo `APP_GLOBAL_PREFIX` (`/api`). Las rutas de neg
 - `GET /me/contributions` (módulo `SAVINGS`): estado de cuenta del cliente vinculado al usuario en la natillera activa. Los 404 llevan `code`: `USER_WITHOUT_CLIENT`, `NO_ACTIVE_NATILLERA` o `CLIENT_NOT_IN_NATILLERA`.
 - `ClientHasContributionsQuery`, usada por `natillera` para no quitar a un cliente con abonos (409 `CLIENT_HAS_CONTRIBUTIONS`).
 
+### Reglas entre contextos
+Quitar a un cliente de la natillera (`natillera`) y registrar un abono suyo (`contribution`) no pueden intercalarse: si no, se podría registrar un abono de un cliente que se está quitando y quedaría fuera de la natillera. Las dos operaciones hacen su comprobación y su escritura dentro de `LockRepository.runExclusive(natilleraClientLockKey(natilleraId, clientId), ...)`: un advisory lock de PostgreSQL por natillera y cliente, tomado en un pool de conexiones propio (`PostgresLockRepository`, 5 conexiones) para que las esperas no agoten el pool de TypeORM. Si el lock no se libera en 10 s la petición recibe 409. Otros clientes no esperan.
+
 ## `lib/shared`
-- `domain`: `Exception(message, status, privateError?, code?)`, `SharedErrorMessages`, `CryptoRepository` (puerto), paginación y value objects base (id, string, number, boolean, date, array).
-- `infra`: `Argon2Repository`, `NestExceptionFilter` (respuesta `{ success, timestamp, message, statusCode, code? }`), `RequestContextLogger` (id de request vía `nestjs-cls`, devuelto en el header `x-request-id`), `NumericTransformer`, `HttpSuccessfulResponse`, `MapperRoot`.
-- `SharedModule` expone CQRS, CLS y el repositorio de cifrado.
+- `domain`: `Exception(message, status, privateError?, code?)`, `SharedErrorMessages`, `CryptoRepository` y `LockRepository` (puertos), paginación y value objects base (id, string, number, boolean, date, array).
+- `infra`: `Argon2Repository`, `PostgresLockRepository`, `NestExceptionFilter` (respuesta `{ success, timestamp, message, statusCode, code? }`), `RequestContextLogger` (id de request vía `nestjs-cls`, devuelto en el header `x-request-id`), `NumericTransformer`, `HttpSuccessfulResponse`, `MapperRoot`.
+- `SharedModule` expone CQRS, CLS, el repositorio de cifrado y el de locks.
 
 ## Flujo de una petición
-`Controller` → `CommandBus`/`QueryBus` → handler → caso de uso (`*.app.ts`) → puerto (`domain/port`) → adaptador (`infra/adapter`) → PostgreSQL. Lo que se necesita de otro contexto se pide por el bus. Los errores suben como `Exception` y los formatea `NestExceptionFilter`.
+`configureApp` (`app/src/app.setup.ts`, compartido por `main.ts` y los e2e) monta cookies, CORS, el prefijo global, `NestExceptionFilter`, `ValidationPipe` y Swagger. Después: `Controller` → `CommandBus`/`QueryBus` → handler → caso de uso (`*.app.ts`) → puerto (`domain/port`) → adaptador (`infra/adapter`) → PostgreSQL. Lo que se necesita de otro contexto se pide por el bus. Los errores suben como `Exception` y los formatea `NestExceptionFilter`.
 
 ## Base de datos
 El esquema y los datos de referencia (módulos, roles y sus módulos) están en migraciones (`app/src/database/migrations`), nunca `synchronize`. Hoy hay una sola, `InitialSchema` (ver la política en [CLAUDE.md](CLAUDE.md)).
@@ -64,8 +67,14 @@ El esquema y los datos de referencia (módulos, roles y sus módulos) están en 
 ## Configuración
 Variables validadas con Joi en `app/src/env.schema.ts` (todas obligatorias): `APP_PORT`, `APP_GLOBAL_PREFIX`, `CORS_ORIGIN`, `SWAGGER_TITLE`, `SWAGGER_PATH`, `POSTGRES_URI`, `POSTGRES_MIGRATIONS_RUN`, `CRYPTO_PEPPER`, `API_KEY`, `JWT_*` y `AUTH_COOKIE_SECURE`. En local se leen de `app/src/.env` (plantilla en `app/src/.env.example`); en la imagen Docker, del entorno.
 
+## Pruebas
+- **Unitarias** (`yarn test`, `yarn test:cov`; config `jest.config.cjs`): un `*.spec.ts` junto a cada archivo, sin base de datos. Los puertos se simulan con `mockOf`, los buses con `fakeBus` (responde por clase de query/command y falla ante mensajes inesperados) y los objetos de dominio salen de los builders de `test/support`. ts-jest compila con `tsconfig.spec.json` (con chequeo de tipos). La cobertura mínima es 90% en sentencias, ramas, funciones y líneas; quedan fuera módulos, entidades, migraciones, `main.ts` y el data source del CLI.
+- **E2E** (`yarn test:e2e`; config `test/e2e/jest-e2e.config.cjs`): `globalSetup` crea la base `natiamigos_e2e` (o `E2E_POSTGRES_URI`, cuyo nombre debe contener `e2e`) y le aplica las migraciones con el CLI de TypeORM; `globalTeardown` la borra (`E2E_KEEP_DATABASE=true` la conserva). Cada archivo arranca el `AppModule` completo con `E2eApp`, configurado igual que `main.ts`, y vacía las tablas de datos entre pruebas. Los usuarios de prueba se crean por `POST /users` y reciben su token sin hacer login, para no chocar con el límite de 5 logins por minuto. Corren en serie (`--runInBand`).
+- Las pruebas y su configuración no entran en la imagen Docker (`.dockerignore`) ni en el build (`tsconfig.app.json`).
+
 ## Cómo añadir un contexto
 1. Crear `context/<nombre>/` con `domain`, `app`, `infra` y `<nombre>.module.ts`.
 2. Definir puertos en `domain/port` y sus adaptadores en `infra/adapter`.
 3. Exponer casos de uso por Command/Query y un controller con sus `request/response/swagger`, protegido con `@RequireSystemModule` si es de negocio.
 4. Registrar el módulo en `app.module.ts`.
+5. Escribir las pruebas unitarias de cada capa y los e2e de sus endpoints.
