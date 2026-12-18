@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { SharedModule } from '../../lib/shared/src/shared.module';
+import { SharedModule } from '@shared/shared.module';
 import { EnvSchema } from './env.schema';
 import { buildPostgresOptions } from './database/postgres.options';
 import { resolve } from 'path';
