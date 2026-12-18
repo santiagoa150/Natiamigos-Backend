@@ -28,4 +28,8 @@ COPY --from=builder /app/dist/app ./dist/app
 
 USER node
 
+# Healthy while GET <prefix>/health answers 200, that is, while the API and its database answer.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD node -e "const p='/'+(process.env.APP_GLOBAL_PREFIX||'').replace(/^\/+|\/+$/g,'');fetch('http://127.0.0.1:'+process.env.APP_PORT+(p==='/'?'':p)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+
 CMD ["node", "dist/app/app/src/main.js"]

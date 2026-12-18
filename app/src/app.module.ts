@@ -12,6 +12,7 @@ import { RoleModule } from './context/role/role.module';
 import { NatilleraModule } from './context/natillera/natillera.module';
 import { ClientModule } from './context/client/client.module';
 import { ContributionModule } from './context/contribution/contribution.module';
+import { HealthModule } from './context/health/health.module';
 
 @Module({
     imports: [
@@ -37,6 +38,7 @@ import { ContributionModule } from './context/contribution/contribution.module';
         NatilleraModule,
         ClientModule,
         ContributionModule,
+        HealthModule,
     ],
     controllers: [],
     providers: [],
