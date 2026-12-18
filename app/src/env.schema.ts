@@ -1,12 +1,14 @@
 import * as Joi from 'joi';
 
 /**
- * Schema for validating the environment variables of the API; every variable is required.
+ * Schema for validating the environment variables of the API; every variable is required but SWAGGER_ENABLED, which is
+ * false unless set.
  */
 export const EnvSchema = Joi.object({
     APP_PORT: Joi.number().port(),
     APP_GLOBAL_PREFIX: Joi.string(),
     CORS_ORIGIN: Joi.string(),
+    SWAGGER_ENABLED: Joi.boolean().optional().default(false),
     SWAGGER_TITLE: Joi.string(),
     SWAGGER_PATH: Joi.string(),
     POSTGRES_URI: Joi.string().uri({ scheme: ['postgres', 'postgresql'] }),

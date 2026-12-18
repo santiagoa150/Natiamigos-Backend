@@ -8,6 +8,7 @@ Object.assign(process.env, {
     APP_PORT: '4000',
     APP_GLOBAL_PREFIX: '/api',
     CORS_ORIGIN: 'http://localhost:4200',
+    SWAGGER_ENABLED: 'true',
     SWAGGER_TITLE: 'Natiamigos API',
     SWAGGER_PATH: '/doc',
     POSTGRES_URI: E2E_POSTGRES_URI,

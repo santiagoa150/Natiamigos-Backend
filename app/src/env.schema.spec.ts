@@ -35,6 +35,15 @@ describe('EnvSchema', () => {
         expect(EnvSchema.validate(config).error?.message).toContain(key);
     });
 
+    it('turns Swagger off unless SWAGGER_ENABLED is set', () => {
+        expect((EnvSchema.validate(VALID).value as Record<string, unknown>).SWAGGER_ENABLED).toBe(false);
+        expect(
+            (EnvSchema.validate({ ...VALID, SWAGGER_ENABLED: 'true' }).value as Record<string, unknown>)
+                .SWAGGER_ENABLED,
+        ).toBe(true);
+        expect(EnvSchema.validate({ ...VALID, SWAGGER_ENABLED: 'maybe' }).error).toBeDefined();
+    });
+
     it.each([
         ['a short secret', { API_KEY: 'short' }],
         ['a URI that is not PostgreSQL', { POSTGRES_URI: 'mysql://localhost/db' }],

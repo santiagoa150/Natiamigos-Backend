@@ -31,35 +31,57 @@ class ProbeController {
     }
 }
 
+/** Starts an application with the probe controller, configured by configureApp with the given configuration. */
+async function start(config: Record<string, unknown>): Promise<INestApplication> {
+    const moduleRef = await Test.createTestingModule({
+        imports: [
+            ConfigModule.forRoot({
+                ignoreEnvFile: true,
+                load: [
+                    () => ({
+                        CORS_ORIGIN: 'http://one.test, http://two.test',
+                        APP_GLOBAL_PREFIX: '/api',
+                        SWAGGER_TITLE: 'Probe API',
+                        SWAGGER_PATH: '/doc',
+                        ...config,
+                    }),
+                ],
+            }),
+        ],
+        controllers: [ProbeController],
+    }).compile();
+    const app = moduleRef.createNestApplication({ logger: false });
+    configureApp(app);
+    await app.init();
+    return app;
+}
+
 describe('configureApp', () => {
     let app: INestApplication;
     let server: App;
 
     beforeAll(async () => {
-        const moduleRef = await Test.createTestingModule({
-            imports: [
-                ConfigModule.forRoot({
-                    ignoreEnvFile: true,
-                    load: [
-                        () => ({
-                            CORS_ORIGIN: 'http://one.test, http://two.test',
-                            APP_GLOBAL_PREFIX: '/api',
-                            SWAGGER_TITLE: 'Probe API',
-                            SWAGGER_PATH: '/doc',
-                        }),
-                    ],
-                }),
-            ],
-            controllers: [ProbeController],
-        }).compile();
-        app = moduleRef.createNestApplication({ logger: false });
-        configureApp(app);
-        await app.init();
+        app = await start({ SWAGGER_ENABLED: true });
         server = app.getHttpServer() as App;
     });
 
     afterAll(async () => {
         await app.close();
+    });
+
+    it('sends the security headers of helmet, without upgrading the requests to HTTPS', async () => {
+        const response = await request(server).get('/api/probe/cookies');
+
+        expect(response.headers).toEqual(
+            expect.objectContaining({
+                'x-content-type-options': 'nosniff',
+                'x-frame-options': 'SAMEORIGIN',
+                'strict-transport-security': expect.stringContaining('max-age=') as string,
+                'content-security-policy': expect.stringContaining("default-src 'self'") as string,
+            }),
+        );
+        expect(response.headers['content-security-policy']).not.toContain('upgrade-insecure-requests');
+        expect(response.headers['x-powered-by']).toBeUndefined();
     });
 
     it('serves the API under the global prefix', async () => {
@@ -92,4 +114,18 @@ describe('configureApp', () => {
 
         expect((response.body as { info: { title: string } }).info.title).toBe('Probe API');
     });
+});
+
+describe('configureApp without SWAGGER_ENABLED', () => {
+    it.each([undefined, false, 'true'])(
+        'does not serve the Swagger document (SWAGGER_ENABLED: %p)',
+        async (enabled) => {
+            const app = await start({ SWAGGER_ENABLED: enabled });
+
+            await request(app.getHttpServer() as App)
+                .get('/doc-json')
+                .expect(404);
+            await app.close();
+        },
+    );
 });
