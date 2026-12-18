@@ -12,6 +12,7 @@ import { GetNatilleraClientIdsQuery } from '../../natillera/app/query/get-natill
 import { GetNatilleraSummaryQuery } from '../../natillera/app/query/get-natillera-summary.query';
 import type { NatilleraSummary } from '../../natillera/app/query/get-natillera-summary.query';
 import { GetUserByIdQuery } from '../../user/app/query/get-user-by-id.query';
+import type { Contribution } from '../domain/contribution';
 import type { ContributionRepository } from '../domain/port/contribution.repository';
 import { ContributionApp } from './contribution.app';
 
@@ -137,6 +138,8 @@ describe('ContributionApp', () => {
 
     describe('record', () => {
         it('checks the natillera and saves the contribution holding the natillera-client lock', async () => {
+            const stored = aContribution(4, 60_000);
+            repository.save.mockResolvedValue(stored);
             lock.runExclusive.mockImplementation(async (_key: string, work: () => Promise<unknown>) => {
                 expect(bus.sent(EnsureNatilleraAcceptsContributionQuery)).toHaveLength(0);
                 const result = await work();
@@ -144,7 +147,7 @@ describe('ContributionApp', () => {
                 return result;
             });
 
-            const contribution = await app.record('natillera-1', 'client-1', 4, 60_000);
+            const contribution = await app.record('natillera-1', 'client-1', 4, 60_000, 'user-2');
 
             expect(lock.runExclusive).toHaveBeenCalledWith(
                 natilleraClientLockKey('natillera-1', 'client-1'),
@@ -153,8 +156,11 @@ describe('ContributionApp', () => {
             expect(bus.sent(EnsureNatilleraAcceptsContributionQuery)[0]).toEqual(
                 new EnsureNatilleraAcceptsContributionQuery('natillera-1', 'client-1'),
             );
-            expect(repository.save).toHaveBeenCalledWith(contribution);
-            expect(contribution.amount.toNumber()).toBe(60_000);
+            const [saved] = repository.save.mock.calls[0] as [Contribution];
+            expect(saved.amount.toNumber()).toBe(60_000);
+            expect(saved.audit.createdBy.toString()).toBe('user-2');
+            expect(saved.audit.updatedBy.toString()).toBe('user-2');
+            expect(contribution).toBe(stored);
         });
 
         it('does not save when the natillera does not accept it', async () => {
@@ -162,12 +168,12 @@ describe('ContributionApp', () => {
                 throw new Error('finished');
             });
 
-            await expect(app.record('natillera-1', 'client-1', 4, 60_000)).rejects.toThrow('finished');
+            await expect(app.record('natillera-1', 'client-1', 4, 60_000, 'user-1')).rejects.toThrow('finished');
             expect(repository.save).not.toHaveBeenCalled();
         });
 
         it('validates the contribution before taking the lock', async () => {
-            expect((await exceptionOf(() => app.record('natillera-1', 'client-1', 12, 1))).getStatus()).toBe(
+            expect((await exceptionOf(() => app.record('natillera-1', 'client-1', 12, 1, 'user-1'))).getStatus()).toBe(
                 HttpStatus.BAD_REQUEST,
             );
             expect(lock.runExclusive).not.toHaveBeenCalled();
@@ -176,7 +182,7 @@ describe('ContributionApp', () => {
 
     describe('clear', () => {
         it('deletes the contribution of the month', async () => {
-            await app.clear('natillera-1', 'client-1', 4);
+            await app.clear('natillera-1', 'client-1', 4, 'user-1');
 
             expect(repository.delete).toHaveBeenCalledWith(
                 expect.objectContaining({ month: expect.anything() as unknown }),

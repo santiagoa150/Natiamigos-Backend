@@ -1,5 +1,5 @@
 import { Client } from '../../app/src/context/client/domain/client';
-import { Contribution } from '../../app/src/context/contribution/domain/contribution';
+import { Contribution, ContributionAudit } from '../../app/src/context/contribution/domain/contribution';
 import { Natillera } from '../../app/src/context/natillera/domain/natillera';
 import type { NatilleraTerms } from '../../app/src/context/natillera/domain/natillera';
 import { Role } from '../../app/src/context/role/domain/role';
@@ -41,13 +41,23 @@ export function aClient(id = 'client-1', name = 'Ana Pérez', phone: string | nu
     return Client.create(id, name, phone);
 }
 
+/** When the contributions of the builders were recorded, and the user that recorded them. */
+export const RECORDED_AT = new Date('2026-03-05T14:30:00.000Z');
+export const RECORDED_BY = 'user-1';
+
 export function aContribution(
     month = 1,
     amount = 50_000,
     clientId = 'client-1',
     natilleraId = 'natillera-1',
 ): Contribution {
-    return Contribution.create(natilleraId, clientId, month, amount);
+    return Contribution.create(
+        natilleraId,
+        clientId,
+        month,
+        amount,
+        ContributionAudit.recordedBy(RECORDED_BY, RECORDED_AT),
+    );
 }
 
 export function aUser(

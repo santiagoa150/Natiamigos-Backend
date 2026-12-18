@@ -65,7 +65,11 @@ export function ApiRecordContribution(): MethodDecorator {
         }),
         ApiContributionChange(),
         ApiBody({ type: RecordContributionRequest }),
-        ApiOkResponse({ description: 'The recorded contribution.', type: ContributionResponse }),
+        ApiOkResponse({
+            description:
+                'The recorded contribution. If the month already had one, it keeps who first recorded it and when.',
+            type: ContributionResponse,
+        }),
         ApiBadRequestResponse({
             description: 'The month or the amount are not valid.',
             content: {

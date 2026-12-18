@@ -1,5 +1,5 @@
 import type { CommandBus } from '@nestjs/cqrs';
-import { aContribution } from '@test/support/builders';
+import { aContribution, RECORDED_AT, RECORDED_BY } from '@test/support/builders';
 import { fakeBus } from '@test/support/unit';
 import { ClearContributionCommand } from '../../../app/command/clear-contribution.command';
 import { RecordContributionCommand } from '../../../app/command/record-contribution.command';
@@ -12,6 +12,13 @@ import { ContributionController } from './contribution.controller';
 import { UserContributionController } from './user-contribution.controller';
 
 const CLIENT = { id: 'client-1', name: 'Ana', phone: null };
+const AUDIT = {
+    createdAt: RECORDED_AT.toISOString(),
+    createdBy: RECORDED_BY,
+    updatedAt: RECORDED_AT.toISOString(),
+    updatedBy: RECORDED_BY,
+};
+const REQUEST = { user: { sub: 'user-2', email: 'a@b.co' } } as AuthenticatedRequest;
 const STATEMENT: ClientStatement = {
     natillera: { id: 'natillera-1', year: 2026, status: 'ACTIVE', minimumMonthlyContribution: 50_000, clientIds: [] },
     client: CLIENT,
@@ -20,7 +27,7 @@ const STATEMENT: ClientStatement = {
 const STATEMENT_RESPONSE = {
     natillera: { id: 'natillera-1', year: 2026, status: 'ACTIVE', minimumMonthlyContribution: 50_000 },
     client: CLIENT,
-    contributions: [{ month: 1, amount: 50_000 }],
+    contributions: [{ month: 1, amount: 50_000, ...AUDIT }],
 };
 
 describe('ContributionController', () => {
@@ -41,7 +48,7 @@ describe('ContributionController', () => {
     it('gives the consolidated of a natillera', async () => {
         expect(await controller.getConsolidated('natillera-1')).toEqual({
             natilleraId: 'natillera-1',
-            clients: [{ ...CLIENT, contributions: [{ month: 2, amount: 80_000 }] }],
+            clients: [{ ...CLIENT, contributions: [{ month: 2, amount: 80_000, ...AUDIT }] }],
         });
     });
 
@@ -52,26 +59,28 @@ describe('ContributionController', () => {
         );
     });
 
-    it('records a contribution', async () => {
-        expect(await controller.record('natillera-1', 'client-1', 5, { amount: 90_000 })).toEqual({
+    it('records a contribution on behalf of the authenticated user', async () => {
+        expect(await controller.record('natillera-1', 'client-1', 5, { amount: 90_000 }, REQUEST)).toEqual({
             natilleraId: 'natillera-1',
             clientId: 'client-1',
             month: 5,
             amount: 90_000,
+            ...AUDIT,
         });
+        expect(commands.sent(RecordContributionCommand).at(-1)?.userId).toBe('user-2');
     });
 
     it('records nothing when the body has no amount, leaving the check to the domain', async () => {
-        await controller.record('natillera-1', 'client-1', 5, undefined as never);
+        await controller.record('natillera-1', 'client-1', 5, undefined as never, REQUEST);
 
         expect(commands.sent(RecordContributionCommand).at(-1)?.amount).toBeUndefined();
     });
 
-    it('clears a contribution', async () => {
-        await controller.clear('natillera-1', 'client-1', 5);
+    it('clears a contribution on behalf of the authenticated user', async () => {
+        await controller.clear('natillera-1', 'client-1', 5, REQUEST);
 
         expect(commands.sent(ClearContributionCommand)[0]).toEqual(
-            new ClearContributionCommand('natillera-1', 'client-1', 5),
+            new ClearContributionCommand('natillera-1', 'client-1', 5, 'user-2'),
         );
     });
 });
@@ -81,9 +90,7 @@ describe('UserContributionController', () => {
         const queries = fakeBus().on(GetUserStatementQuery, () => STATEMENT);
         const controller = new UserContributionController(queries);
 
-        expect(await controller.getOwn({ user: { sub: 'user-1', email: 'a@b.co' } } as AuthenticatedRequest)).toEqual(
-            STATEMENT_RESPONSE,
-        );
-        expect(queries.sent(GetUserStatementQuery)[0].userId).toBe('user-1');
+        expect(await controller.getOwn(REQUEST)).toEqual(STATEMENT_RESPONSE);
+        expect(queries.sent(GetUserStatementQuery)[0].userId).toBe('user-2');
     });
 });

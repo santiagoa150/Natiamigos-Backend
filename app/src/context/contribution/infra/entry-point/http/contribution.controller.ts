@@ -8,11 +8,13 @@ import {
     Param,
     ParseIntPipe,
     Put,
+    Req,
     UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { JwtAuthGuard } from '../../../../auth/infra/adapter/nestjs/jwt-auth.guard';
+import type { AuthenticatedRequest } from '../../../../auth/infra/adapter/nestjs/jwt-auth.guard';
 import {
     RequireSystemModule,
     SystemModuleAccessGuard,
@@ -85,11 +87,12 @@ export class ContributionController {
     }
 
     /**
-     * Records how much a client contributed to a natillera in a month.
+     * Records how much a client contributed to a natillera in a month, on behalf of the authenticated user.
      * @param natilleraId - The identifier of the natillera.
      * @param clientId - The identifier of the client.
      * @param month - The month, from 1 (January) to 11 (November).
-     * @param request - The record contribution request body.
+     * @param body - The record contribution request body.
+     * @param request - The request, whose access token was already validated by the JwtAuthGuard.
      */
     @Put(':clientId/:month')
     @HttpCode(HttpStatus.OK)
@@ -98,19 +101,21 @@ export class ContributionController {
         @Param('natilleraId') natilleraId: string,
         @Param('clientId') clientId: string,
         @Param('month', ParseIntPipe) month: number,
-        @Body() request: RecordContributionRequest,
+        @Body() body: RecordContributionRequest,
+        @Req() request: AuthenticatedRequest,
     ): Promise<ContributionResponse> {
         const contribution = await this._commandBus.execute<RecordContributionCommand, Contribution>(
-            new RecordContributionCommand(natilleraId, clientId, month, request?.amount),
+            new RecordContributionCommand(natilleraId, clientId, month, body?.amount, request.user.sub),
         );
         return ContributionResponse.fromDomain(contribution);
     }
 
     /**
-     * Deletes the contribution of a client to a natillera for a month.
+     * Deletes the contribution of a client to a natillera for a month, on behalf of the authenticated user.
      * @param natilleraId - The identifier of the natillera.
      * @param clientId - The identifier of the client.
      * @param month - The month, from 1 (January) to 11 (November).
+     * @param request - The request, whose access token was already validated by the JwtAuthGuard.
      */
     @Delete(':clientId/:month')
     @HttpCode(HttpStatus.NO_CONTENT)
@@ -119,9 +124,10 @@ export class ContributionController {
         @Param('natilleraId') natilleraId: string,
         @Param('clientId') clientId: string,
         @Param('month', ParseIntPipe) month: number,
+        @Req() request: AuthenticatedRequest,
     ): Promise<void> {
         await this._commandBus.execute<ClearContributionCommand, void>(
-            new ClearContributionCommand(natilleraId, clientId, month),
+            new ClearContributionCommand(natilleraId, clientId, month, request.user.sub),
         );
     }
 }

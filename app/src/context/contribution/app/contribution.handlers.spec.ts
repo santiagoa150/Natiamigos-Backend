@@ -29,17 +29,19 @@ describe('contribution handlers', () => {
             'RecordContribution',
             () =>
                 new RecordContributionCommandHandler(contributionApp).execute(
-                    new RecordContributionCommand('n', 'c', 2, 100),
+                    new RecordContributionCommand('n', 'c', 2, 100, 'u'),
                 ),
             app.record,
-            ['n', 'c', 2, 100],
+            ['n', 'c', 2, 100, 'u'],
         ],
         [
             'ClearContribution',
             () =>
-                new ClearContributionCommandHandler(contributionApp).execute(new ClearContributionCommand('n', 'c', 2)),
+                new ClearContributionCommandHandler(contributionApp).execute(
+                    new ClearContributionCommand('n', 'c', 2, 'u'),
+                ),
             app.clear,
-            ['n', 'c', 2],
+            ['n', 'c', 2, 'u'],
         ],
         [
             'ClientHasContributions',

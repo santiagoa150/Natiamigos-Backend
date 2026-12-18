@@ -175,7 +175,8 @@ export class ContributionApp {
      * @param clientId - The identifier of the client.
      * @param month - The month, from 1 (January) to 11 (November).
      * @param amount - The amount, in pesos.
-     * @returns The recorded contribution.
+     * @param userId - The identifier of the user recording it.
+     * @returns The contribution as stored: if the month had one, it keeps who first recorded it and when.
      * @throws Exception (400) if the month or the amount are not valid.
      * @throws Exception (404) if the natillera does not exist.
      * @throws Exception (409) if the natillera is finished, the client does not take part in it or the client is being
@@ -186,18 +187,19 @@ export class ContributionApp {
         clientId: unknown,
         month: unknown,
         amount: unknown,
+        userId: string,
     ): Promise<Contribution> {
-        const contribution = Contribution.record(ContributionSlot.create(natilleraId, clientId, month), amount);
+        const contribution = Contribution.record(ContributionSlot.create(natilleraId, clientId, month), amount, userId);
         const lockKey = natilleraClientLockKey(natilleraId, contribution.clientId.toString());
-        await this._lockRepository.runExclusive(lockKey, async () => {
+        const stored = await this._lockRepository.runExclusive(lockKey, async () => {
             await this.ensureCanChange(contribution.slot);
-            await this._repository.save(contribution);
+            return this._repository.save(contribution);
         });
         this._logger.log(
             `Contribution of client ${contribution.clientId.toString()} for month ${contribution.month.toNumber()} ` +
-                `recorded in natillera ${natilleraId}.`,
+                `recorded in natillera ${natilleraId} by user ${userId}.`,
         );
-        return contribution;
+        return stored;
     }
 
     /**
@@ -205,18 +207,19 @@ export class ContributionApp {
      * @param natilleraId - The identifier of the natillera.
      * @param clientId - The identifier of the client.
      * @param month - The month, from 1 (January) to 11 (November).
+     * @param userId - The identifier of the user deleting it, which is logged.
      * @throws Exception (400) if the month is not valid.
      * @throws Exception (404) if the natillera does not exist.
      * @throws Exception (409) if the natillera is finished or the client does not take part in it.
      */
-    public async clear(natilleraId: string, clientId: unknown, month: unknown): Promise<void> {
+    public async clear(natilleraId: string, clientId: unknown, month: unknown, userId: string): Promise<void> {
         const slot = ContributionSlot.create(natilleraId, clientId, month);
         await this.ensureCanChange(slot);
 
         await this._repository.delete(slot);
         this._logger.log(
             `Contribution of client ${slot.clientId.toString()} for month ${slot.month.toNumber()} deleted in ` +
-                `natillera ${natilleraId}.`,
+                `natillera ${natilleraId} by user ${userId}.`,
         );
     }
 

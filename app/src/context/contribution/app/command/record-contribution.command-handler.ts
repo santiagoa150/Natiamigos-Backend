@@ -19,6 +19,12 @@ export class RecordContributionCommandHandler implements ICommandHandler<RecordC
      * @returns The recorded contribution.
      */
     public async execute(command: RecordContributionCommand): Promise<Contribution> {
-        return this._contributionApp.record(command.natilleraId, command.clientId, command.month, command.amount);
+        return this._contributionApp.record(
+            command.natilleraId,
+            command.clientId,
+            command.month,
+            command.amount,
+            command.userId,
+        );
     }
 }

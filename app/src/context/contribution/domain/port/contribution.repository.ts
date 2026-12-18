@@ -8,10 +8,12 @@ export const CONTRIBUTION_REPOSITORY = Symbol('CONTRIBUTION_REPOSITORY');
  */
 export interface ContributionRepository {
     /**
-     * Saves the contribution of a client for a month, replacing the one it had.
+     * Saves the contribution of a client for a month. If the month already had one, its amount and who last changed it
+     * are replaced, while who first recorded it and when are kept.
      * @param contribution - The contribution to save.
+     * @returns The contribution as stored, with its whole audit.
      */
-    save(contribution: Contribution): Promise<void>;
+    save(contribution: Contribution): Promise<Contribution>;
 
     /**
      * Deletes the contribution of a client for a month, if it has one.

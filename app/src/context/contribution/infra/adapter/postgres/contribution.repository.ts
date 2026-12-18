@@ -8,6 +8,11 @@ import { Contribution, ContributionSlot } from '../../../domain/contribution';
 import { ContributionRepository } from '../../../domain/port/contribution.repository';
 import { ContributionRecordMapper } from './contribution-record.mapper';
 import { ContributionRecord } from './contribution.entity';
+import type { ContributionRow } from './contribution.entity';
+
+/** The columns a new record of a month replaces; who first recorded the contribution, and when, are kept. */
+const REPLACED_COLUMNS = ['amount', 'updated_at', 'updated_by'];
+const SLOT_COLUMNS = ['natillera_id', 'client_id', 'month'];
 
 /**
  * PostgresContributionRepository is the PostgreSQL implementation of the ContributionRepository port.
@@ -23,12 +28,21 @@ export class PostgresContributionRepository implements ContributionRepository {
 
     /**
      * @inheritDoc
-     * Inserted or, if the client already has a contribution for that month, replaced in a single statement, so two
-     * saves of the same month never fail.
+     * Inserted or, if the client already has a contribution for that month, updated in a single statement that also
+     * returns the stored row, so two saves of the same month never fail.
      */
-    public async save(contribution: Contribution): Promise<void> {
+    public async save(contribution: Contribution): Promise<Contribution> {
         try {
-            await this._repository.upsert(this._mapper.normalize(contribution), ['natilleraId', 'clientId', 'month']);
+            const result = await this._repository
+                .createQueryBuilder()
+                .insert()
+                .into(ContributionRecord)
+                .values(this._mapper.normalize(contribution))
+                .orUpdate(REPLACED_COLUMNS, SLOT_COLUMNS)
+                .returning('*')
+                .execute();
+            const [row] = result.raw as ContributionRow[];
+            return this._mapper.fromRow(row);
         } catch (error) {
             throw new Exception(SharedErrorMessages.unexpectedDatabaseError(), HttpStatus.INTERNAL_SERVER_ERROR, error);
         }

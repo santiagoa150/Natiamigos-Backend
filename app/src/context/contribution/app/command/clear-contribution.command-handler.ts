@@ -17,6 +17,6 @@ export class ClearContributionCommandHandler implements ICommandHandler<ClearCon
      * @param command - The command carrying the natillera, the client and the month.
      */
     public async execute(command: ClearContributionCommand): Promise<void> {
-        await this._contributionApp.clear(command.natilleraId, command.clientId, command.month);
+        await this._contributionApp.clear(command.natilleraId, command.clientId, command.month, command.userId);
     }
 }

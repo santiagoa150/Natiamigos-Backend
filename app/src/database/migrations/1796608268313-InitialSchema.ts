@@ -105,14 +105,19 @@ export class InitialSchema1796608268313 implements MigrationInterface {
         await queryRunner.query(`
             CREATE INDEX "IDX_natillera_clients_client_id" ON "natillera_clients" ("client_id")
         `);
-        // The contributions (abonos) each client pays into a natillera, one per month. The natillera and the client are
-        // referenced by their identifiers, owned by other contexts, so they have no foreign key.
+        // The contributions (abonos) each client pays into a natillera, one per month, with when they were first recorded
+        // and last changed, and by which users. The natillera, the client and the users are referenced by their
+        // identifiers, owned by other contexts, so they have no foreign key.
         await queryRunner.query(`
             CREATE TABLE "contributions" (
                 "natillera_id" character varying NOT NULL,
                 "client_id" character varying NOT NULL,
                 "month" integer NOT NULL,
                 "amount" integer NOT NULL,
+                "created_at" TIMESTAMP WITH TIME ZONE NOT NULL,
+                "created_by" character varying NOT NULL,
+                "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL,
+                "updated_by" character varying NOT NULL,
                 CONSTRAINT "PK_contributions" PRIMARY KEY ("natillera_id", "client_id", "month")
             )
         `);

@@ -63,10 +63,12 @@ describe('Natillera-client lock (e2e)', () => {
 
     it('a removal waits for a contribution being recorded, and then keeps the client', async () => {
         const response = await whileLocked(removeBeto, () =>
-            app.sql('INSERT INTO contributions (natillera_id, client_id, month, amount) VALUES ($1, $2, 1, 1000)', [
-                natilleraId,
-                beto,
-            ]),
+            app.sql(
+                `INSERT INTO contributions
+                    (natillera_id, client_id, month, amount, created_at, created_by, updated_at, updated_by)
+                 VALUES ($1, $2, 1, 1000, now(), $3, now(), $3)`,
+                [natilleraId, beto, owner.id],
+            ),
         );
 
         expect(response.status).toBe(409);

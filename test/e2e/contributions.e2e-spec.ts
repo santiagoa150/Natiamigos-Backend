@@ -25,18 +25,48 @@ describe('Contributions (e2e)', () => {
     });
 
     const contributions = (path = '') => `/api/natilleras/${natilleraId}/contributions${path}`;
-    const record = (clientId: string, month: number | string, amount: unknown) =>
+    const record = (clientId: string, month: number | string, amount: unknown, user = owner) =>
         app
             .http()
             .put(contributions(`/${clientId}/${month}`))
-            .auth(owner.token, { type: 'bearer' })
+            .auth(user.token, { type: 'bearer' })
             .send({ amount });
+    /** A contribution as the API gives it, recorded and last changed by the owner. */
+    const recorded = (month: number, amount: number) => ({
+        month,
+        amount,
+        createdAt: expect.any(String) as unknown,
+        createdBy: owner.id,
+        updatedAt: expect.any(String) as unknown,
+        updatedBy: owner.id,
+    });
 
     it('records and replaces the contribution of a month', async () => {
-        await record(ana, 1, 50_000).expect(200, { natilleraId, clientId: ana, month: 1, amount: 50_000 });
+        expect((await record(ana, 1, 50_000).expect(200)).body).toEqual({
+            natilleraId,
+            clientId: ana,
+            ...recorded(1, 50_000),
+        });
         await record(ana, 1, 60_000).expect(200);
 
         expect(await app.sql('SELECT month, amount FROM contributions')).toEqual([{ month: 1, amount: 60_000 }]);
+    });
+
+    it('keeps who first recorded a contribution and when, and records who changed it last', async () => {
+        type Audited = { createdAt: string; createdBy: string; updatedAt: string; updatedBy: string };
+        const treasurer = await app.createUser('OWNER');
+
+        const first = (await record(ana, 1, 50_000).expect(200)).body as Audited;
+        expect(first.updatedAt).toBe(first.createdAt);
+        const changed = (await record(ana, 1, 60_000, treasurer).expect(200)).body as Audited;
+
+        expect(changed).toEqual(
+            expect.objectContaining({ createdAt: first.createdAt, createdBy: owner.id, updatedBy: treasurer.id }),
+        );
+        expect(Date.parse(changed.updatedAt)).toBeGreaterThan(Date.parse(first.createdAt));
+        expect(await app.sql('SELECT created_by, updated_by FROM contributions')).toEqual([
+            { created_by: owner.id, updated_by: treasurer.id },
+        ]);
     });
 
     it.each([
@@ -79,25 +109,19 @@ describe('Contributions (e2e)', () => {
         await record(beto, 2, 20_000).expect(200);
         await record(beto, 1, 10_000).expect(200);
 
-        await app
-            .http()
-            .get(contributions())
-            .auth(owner.token, { type: 'bearer' })
-            .expect(200, {
-                natilleraId,
-                clients: [
-                    { id: ana, name: 'Ana', phone: '3001234567', contributions: [] },
-                    {
-                        id: beto,
-                        name: 'Beto',
-                        phone: null,
-                        contributions: [
-                            { month: 1, amount: 10_000 },
-                            { month: 2, amount: 20_000 },
-                        ],
-                    },
-                ],
-            });
+        const response = await app.http().get(contributions()).auth(owner.token, { type: 'bearer' }).expect(200);
+        expect(response.body).toEqual({
+            natilleraId,
+            clients: [
+                { id: ana, name: 'Ana', phone: '3001234567', contributions: [] },
+                {
+                    id: beto,
+                    name: 'Beto',
+                    phone: null,
+                    contributions: [recorded(1, 10_000), recorded(2, 20_000)],
+                },
+            ],
+        });
         await app.http().get('/api/natilleras/missing/contributions').auth(owner.token, { type: 'bearer' }).expect(404);
     });
 
@@ -109,10 +133,10 @@ describe('Contributions (e2e)', () => {
                 .get(contributions(`/${ana}`))
                 .auth(owner.token, { type: 'bearer' });
 
-        await statement().expect(200, {
+        expect((await statement().expect(200)).body).toEqual({
             natillera: { id: natilleraId, year: 2026, status: 'ACTIVE', minimumMonthlyContribution: 50_000 },
             client: { id: ana, name: 'Ana', phone: '3001234567' },
-            contributions: [{ month: 3, amount: 30_000 }],
+            contributions: [recorded(3, 30_000)],
         });
         await app
             .http()
@@ -140,7 +164,7 @@ describe('Contributions (e2e)', () => {
             expect((await mine(user).expect(200)).body).toEqual(
                 expect.objectContaining({
                     client: { id: ana, name: 'Ana', phone: '3001234567' },
-                    contributions: [{ month: 1, amount: 50_000 }],
+                    contributions: [recorded(1, 50_000)],
                 }),
             );
         });
