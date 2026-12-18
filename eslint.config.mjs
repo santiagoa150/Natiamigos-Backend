@@ -38,4 +38,11 @@ export default tsEslint.config(
             semi: ['error', 'always'],
         },
     },
+    {
+        // Tests assert on Jest mocks of methods (expect(repository.save).toHaveBeenCalled()), which is safe.
+        files: ['**/*.spec.ts', 'test/**/*.ts'],
+        rules: {
+            '@typescript-eslint/unbound-method': 'off',
+        },
+    },
 );

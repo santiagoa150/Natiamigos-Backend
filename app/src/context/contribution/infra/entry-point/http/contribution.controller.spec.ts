@@ -1,0 +1,89 @@
+import type { CommandBus } from '@nestjs/cqrs';
+import { aContribution } from '@test/support/builders';
+import { fakeBus } from '@test/support/unit';
+import { ClearContributionCommand } from '../../../app/command/clear-contribution.command';
+import { RecordContributionCommand } from '../../../app/command/record-contribution.command';
+import type { ClientStatement, Consolidated } from '../../../app/contribution.app';
+import { GetClientStatementQuery } from '../../../app/query/get-client-statement.query';
+import { GetConsolidatedQuery } from '../../../app/query/get-consolidated.query';
+import { GetUserStatementQuery } from '../../../app/query/get-user-statement.query';
+import type { AuthenticatedRequest } from '../../../../auth/infra/adapter/nestjs/jwt-auth.guard';
+import { ContributionController } from './contribution.controller';
+import { UserContributionController } from './user-contribution.controller';
+
+const CLIENT = { id: 'client-1', name: 'Ana', phone: null };
+const STATEMENT: ClientStatement = {
+    natillera: { id: 'natillera-1', year: 2026, status: 'ACTIVE', minimumMonthlyContribution: 50_000, clientIds: [] },
+    client: CLIENT,
+    contributions: [aContribution(1, 50_000)],
+};
+const STATEMENT_RESPONSE = {
+    natillera: { id: 'natillera-1', year: 2026, status: 'ACTIVE', minimumMonthlyContribution: 50_000 },
+    client: CLIENT,
+    contributions: [{ month: 1, amount: 50_000 }],
+};
+
+describe('ContributionController', () => {
+    const consolidated: Consolidated = {
+        natilleraId: 'natillera-1',
+        clients: [{ client: CLIENT, contributions: [aContribution(2, 80_000)] }],
+    };
+    const commands = fakeBus<CommandBus>()
+        .on(RecordContributionCommand, (command) =>
+            aContribution(command.month, command.amount as number, command.clientId),
+        )
+        .on(ClearContributionCommand, () => undefined);
+    const queries = fakeBus()
+        .on(GetConsolidatedQuery, () => consolidated)
+        .on(GetClientStatementQuery, () => STATEMENT);
+    const controller = new ContributionController(commands, queries);
+
+    it('gives the consolidated of a natillera', async () => {
+        expect(await controller.getConsolidated('natillera-1')).toEqual({
+            natilleraId: 'natillera-1',
+            clients: [{ ...CLIENT, contributions: [{ month: 2, amount: 80_000 }] }],
+        });
+    });
+
+    it('gives the statement of a client', async () => {
+        expect(await controller.getStatement('natillera-1', 'client-1')).toEqual(STATEMENT_RESPONSE);
+        expect(queries.sent(GetClientStatementQuery)[0]).toEqual(
+            new GetClientStatementQuery('natillera-1', 'client-1'),
+        );
+    });
+
+    it('records a contribution', async () => {
+        expect(await controller.record('natillera-1', 'client-1', 5, { amount: 90_000 })).toEqual({
+            natilleraId: 'natillera-1',
+            clientId: 'client-1',
+            month: 5,
+            amount: 90_000,
+        });
+    });
+
+    it('records nothing when the body has no amount, leaving the check to the domain', async () => {
+        await controller.record('natillera-1', 'client-1', 5, undefined as never);
+
+        expect(commands.sent(RecordContributionCommand).at(-1)?.amount).toBeUndefined();
+    });
+
+    it('clears a contribution', async () => {
+        await controller.clear('natillera-1', 'client-1', 5);
+
+        expect(commands.sent(ClearContributionCommand)[0]).toEqual(
+            new ClearContributionCommand('natillera-1', 'client-1', 5),
+        );
+    });
+});
+
+describe('UserContributionController', () => {
+    it("gives the statement of the user's own client", async () => {
+        const queries = fakeBus().on(GetUserStatementQuery, () => STATEMENT);
+        const controller = new UserContributionController(queries);
+
+        expect(await controller.getOwn({ user: { sub: 'user-1', email: 'a@b.co' } } as AuthenticatedRequest)).toEqual(
+            STATEMENT_RESPONSE,
+        );
+        expect(queries.sent(GetUserStatementQuery)[0].userId).toBe('user-1');
+    });
+});

@@ -9,11 +9,16 @@ node_modules
 dist
 coverage
 
+# Tests: never built into or shipped with the image.
+test
+**/*.spec.ts
+jest.config.cjs
+tsconfig.spec.json
+
 # Tooling and documentation the image does not use.
 .git
 .husky
 .vscode
-test
 *.md
 docker-compose.yml
 Dockerfile

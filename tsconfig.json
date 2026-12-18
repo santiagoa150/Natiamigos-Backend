@@ -23,7 +23,8 @@
     "strictBindCallApply": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@shared/*": ["./lib/shared/src/*"]
+      "@shared/*": ["./lib/shared/src/*"],
+      "@test/*": ["./test/*"]
     }
   }
 }
