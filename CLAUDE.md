@@ -20,7 +20,7 @@ Monolito modular (un solo proceso y una sola base de datos), monorepo de Nest.
 ```
 app/src/
   main.ts, app.module.ts, app.setup.ts, env.schema.ts
-  context/<contexto>/            # auth, user, role, system-module, natillera, client, contribution
+  context/<contexto>/            # auth, user, role, system-module, natillera, client, contribution, health
     <contexto>.module.ts
     domain/   (entidades, value-object/, port/, error/)
     app/      (casos de uso *.app.ts, command/, query/)

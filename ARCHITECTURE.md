@@ -50,6 +50,9 @@ Todas las rutas llevan el prefijo `APP_GLOBAL_PREFIX` (`/api`). Las rutas de neg
 - `GET /me/contributions` (módulo `SAVINGS`): estado de cuenta del cliente vinculado al usuario en la natillera activa. Los 404 llevan `code`: `USER_WITHOUT_CLIENT`, `NO_ACTIVE_NATILLERA` o `CLIENT_NOT_IN_NATILLERA`.
 - `ClientHasContributionsQuery`, usada por `natillera` para no quitar a un cliente con abonos (409 `CLIENT_HAS_CONTRIBUTIONS`).
 
+### `health`
+- `GET /health`, público (sin token ni API key): `200 { status: 'ok', database: 'up' }` si la API llega a PostgreSQL (`SELECT 1` con un límite de 3 s) y `503` si no. Lo usa el `HEALTHCHECK` de la imagen Docker y sirve para el orquestador o el balanceador.
+
 ### Reglas entre contextos
 Quitar a un cliente de la natillera (`natillera`) y registrar un abono suyo (`contribution`) no pueden intercalarse: si no, se podría registrar un abono de un cliente que se está quitando y quedaría fuera de la natillera. Las dos operaciones hacen su comprobación y su escritura dentro de `LockRepository.runExclusive(natilleraClientLockKey(natilleraId, clientId), ...)`: un advisory lock de PostgreSQL por natillera y cliente, tomado en un pool de conexiones propio (`PostgresLockRepository`, 5 conexiones) para que las esperas no agoten el pool de TypeORM. Si el lock no se libera en 10 s la petición recibe 409. Otros clientes no esperan.
 
@@ -59,13 +62,13 @@ Quitar a un cliente de la natillera (`natillera`) y registrar un abono suyo (`co
 - `SharedModule` expone CQRS, CLS, el repositorio de cifrado y el de locks.
 
 ## Flujo de una petición
-`configureApp` (`app/src/app.setup.ts`, compartido por `main.ts` y los e2e) monta cookies, CORS, el prefijo global, `NestExceptionFilter`, `ValidationPipe` y Swagger. Después: `Controller` → `CommandBus`/`QueryBus` → handler → caso de uso (`*.app.ts`) → puerto (`domain/port`) → adaptador (`infra/adapter`) → PostgreSQL. Lo que se necesita de otro contexto se pide por el bus. Los errores suben como `Exception` y los formatea `NestExceptionFilter`.
+`configureApp` (`app/src/app.setup.ts`, compartido por `main.ts` y los e2e) monta las cabeceras de seguridad de `helmet` (CSP, HSTS, `nosniff`, `X-Frame-Options`, sin `X-Powered-By`; sin `upgrade-insecure-requests`, para que Swagger funcione por HTTP en local), cookies, CORS, el prefijo global, `NestExceptionFilter`, `ValidationPipe` y, solo con `SWAGGER_ENABLED=true`, Swagger. `main.ts` activa `enableShutdownHooks()`: al recibir `SIGTERM` (p. ej. `docker stop`) Nest cierra los módulos, incluidas las conexiones a PostgreSQL, antes de salir. Después: `Controller` → `CommandBus`/`QueryBus` → handler → caso de uso (`*.app.ts`) → puerto (`domain/port`) → adaptador (`infra/adapter`) → PostgreSQL. Lo que se necesita de otro contexto se pide por el bus. Los errores suben como `Exception` y los formatea `NestExceptionFilter`.
 
 ## Base de datos
 El esquema y los datos de referencia (módulos, roles y sus módulos) están en migraciones (`app/src/database/migrations`), nunca `synchronize`. Hoy hay una sola, `InitialSchema` (ver la política en [CLAUDE.md](CLAUDE.md)).
 
 ## Configuración
-Variables validadas con Joi en `app/src/env.schema.ts` (todas obligatorias): `APP_PORT`, `APP_GLOBAL_PREFIX`, `CORS_ORIGIN`, `SWAGGER_TITLE`, `SWAGGER_PATH`, `POSTGRES_URI`, `POSTGRES_MIGRATIONS_RUN`, `CRYPTO_PEPPER`, `API_KEY`, `JWT_*` y `AUTH_COOKIE_SECURE`. En local se leen de `app/src/.env` (plantilla en `app/src/.env.example`); en la imagen Docker, del entorno.
+Variables validadas con Joi en `app/src/env.schema.ts` (obligatorias): `APP_PORT`, `APP_GLOBAL_PREFIX`, `CORS_ORIGIN`, `SWAGGER_TITLE`, `SWAGGER_PATH`, `POSTGRES_URI`, `POSTGRES_MIGRATIONS_RUN`, `CRYPTO_PEPPER`, `API_KEY`, `JWT_*` y `AUTH_COOKIE_SECURE`. La única opcional es `SWAGGER_ENABLED` (por defecto `false`): sin ella la documentación no se publica. En local se leen de `app/src/.env` (plantilla en `app/src/.env.example`); en la imagen Docker, del entorno.
 
 ## Pruebas
 - **Unitarias** (`yarn test`, `yarn test:cov`; config `jest.config.cjs`): un `*.spec.ts` junto a cada archivo, sin base de datos. Los puertos se simulan con `mockOf`, los buses con `fakeBus` (responde por clase de query/command y falla ante mensajes inesperados) y los objetos de dominio salen de los builders de `test/support`. ts-jest compila con `tsconfig.spec.json` (con chequeo de tipos). La cobertura mínima es 90% en sentencias, ramas, funciones y líneas; quedan fuera módulos, entidades, migraciones, `main.ts` y el data source del CLI.

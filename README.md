@@ -18,7 +18,7 @@ docker compose up -d --wait            # PostgreSQL en localhost:5432
 yarn start:dev                         # http://localhost:4000/api
 ```
 
-Las migraciones se aplican solas al arrancar (`POSTGRES_MIGRATIONS_RUN=true`). La documentación Swagger queda en `http://localhost:4000/doc`.
+Las migraciones se aplican solas al arrancar (`POSTGRES_MIGRATIONS_RUN=true`). Con `SWAGGER_ENABLED=true` (así viene en `.env.example`) la documentación Swagger queda en `http://localhost:4000/doc`; sin esa variable no se publica. `GET /api/health` dice si la API está arriba y llega a la base de datos.
 
 Los usuarios se crean con `POST /api/users` y el header `x-api-key` (el `API_KEY` del `.env`); no hay registro público.
 
@@ -40,7 +40,9 @@ docker build -t natiamigos-backend .
 docker run --env-file <archivo> -p 4000:4000 natiamigos-backend
 ```
 
-La imagen no lleva ningún `.env`: toda la configuración entra por variables de entorno (ver [`app/src/.env.example`](app/src/.env.example)). En cualquier entorno que no sea local, `AUTH_COOKIE_SECURE` debe ser `true`.
+La imagen no lleva ningún `.env`: toda la configuración entra por variables de entorno (ver [`app/src/.env.example`](app/src/.env.example)). En cualquier entorno que no sea local, `AUTH_COOKIE_SECURE` debe ser `true` y `SWAGGER_ENABLED` se deja sin poner, salvo que se quiera publicar la documentación.
+
+La imagen trae un `HEALTHCHECK` que consulta `/health` cada 30 s: Docker marca el contenedor `unhealthy` si la API no responde o no llega a PostgreSQL. `docker stop` la detiene de forma ordenada (cierra las conexiones antes de salir).
 
 ## Más información
 
