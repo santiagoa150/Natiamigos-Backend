@@ -16,7 +16,6 @@ export const EnvSchema = Joi.object({
     CRYPTO_PEPPER: Joi.string().min(32),
     API_KEY: Joi.string().min(32),
     JWT_ACCESS_TOKEN_SECRET: Joi.string().min(32),
-    JWT_REFRESH_TOKEN_SECRET: Joi.string().min(32),
     JWT_ACCESS_TOKEN_EXPIRATION: Joi.string(),
     JWT_REFRESH_TOKEN_EXPIRATION: Joi.string(),
     AUTH_COOKIE_SECURE: Joi.boolean(),

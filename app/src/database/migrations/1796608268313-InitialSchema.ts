@@ -122,6 +122,30 @@ export class InitialSchema1796608268313 implements MigrationInterface {
             )
         `);
 
+        // The sessions of the users, from the login until they expire or are revoked. Only the hashes of the refresh
+        // tokens are kept: the current one and the one it replaced last. The user is owned by the user context, so it
+        // has no foreign key.
+        await queryRunner.query(`
+            CREATE TABLE "auth_sessions" (
+                "id" character varying NOT NULL,
+                "user_id" character varying NOT NULL,
+                "token_hash" character varying NOT NULL,
+                "previous_token_hash" character varying,
+                "rotated_at" TIMESTAMP WITH TIME ZONE,
+                "persistent" boolean NOT NULL,
+                "created_at" TIMESTAMP WITH TIME ZONE NOT NULL,
+                "expires_at" TIMESTAMP WITH TIME ZONE NOT NULL,
+                "revoked_at" TIMESTAMP WITH TIME ZONE,
+                CONSTRAINT "PK_auth_sessions" PRIMARY KEY ("id")
+            )
+        `);
+        await queryRunner.query(`
+            CREATE UNIQUE INDEX "UQ_auth_sessions_token_hash" ON "auth_sessions" ("token_hash")
+        `);
+        await queryRunner.query(`
+            CREATE UNIQUE INDEX "UQ_auth_sessions_previous_token_hash" ON "auth_sessions" ("previous_token_hash")
+        `);
+
         await queryRunner.query(`
             INSERT INTO "system_modules" ("id", "name", "icon", "enabled")
             VALUES
@@ -160,6 +184,9 @@ export class InitialSchema1796608268313 implements MigrationInterface {
     }
 
     public async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query('DROP INDEX "UQ_auth_sessions_previous_token_hash"');
+        await queryRunner.query('DROP INDEX "UQ_auth_sessions_token_hash"');
+        await queryRunner.query('DROP TABLE "auth_sessions"');
         await queryRunner.query('DROP TABLE "contributions"');
         await queryRunner.query('DROP INDEX "IDX_natillera_clients_client_id"');
         await queryRunner.query('DROP TABLE "natillera_clients"');

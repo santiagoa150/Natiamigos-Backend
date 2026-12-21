@@ -1,23 +1,24 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
-import { RefreshTokenApp } from '../refresh-token.app';
+import { SessionApp } from '../session.app';
+import type { IssuedSession } from '../session.app';
 import { RefreshTokenCommand } from './refresh-token.command';
 
 /**
- * RefreshTokenCommandHandler handles the RefreshTokenCommand, delegating to the RefreshTokenApp use case.
+ * RefreshTokenCommandHandler handles the RefreshTokenCommand, delegating to the SessionApp.
  */
 @CommandHandler(RefreshTokenCommand)
 export class RefreshTokenCommandHandler implements ICommandHandler<RefreshTokenCommand> {
     /**
-     * @param _refreshTokenApp - The application service used to refresh access tokens.
+     * @param _sessionApp - The application service used to refresh sessions.
      */
-    constructor(private readonly _refreshTokenApp: RefreshTokenApp) {}
+    constructor(private readonly _sessionApp: SessionApp) {}
 
     /**
-     * Executes the command, issuing a new access token.
+     * Executes the command, issuing a new access token and replacing the refresh token.
      * @param command - The command carrying the refresh token.
-     * @returns The newly issued access token.
+     * @returns The new tokens of the session.
      */
-    public async execute(command: RefreshTokenCommand): Promise<string> {
-        return this._refreshTokenApp.refresh(command.refreshToken);
+    public async execute(command: RefreshTokenCommand): Promise<IssuedSession> {
+        return this._sessionApp.refresh(command.refreshToken);
     }
 }

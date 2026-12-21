@@ -1,6 +1,6 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { LoginApp } from '../login.app';
-import { AuthTokens } from '../../domain/port/token.repository';
+import type { IssuedSession } from '../session.app';
 import { LoginCommand } from './login.command';
 
 /**
@@ -16,9 +16,9 @@ export class LoginCommandHandler implements ICommandHandler<LoginCommand> {
     /**
      * Executes the command, logging in a user.
      * @param command - The command carrying the login credentials.
-     * @returns The issued access and refresh tokens.
+     * @returns The tokens of the new session.
      */
-    public async execute(command: LoginCommand): Promise<AuthTokens> {
-        return this._loginApp.login(command.email, command.password);
+    public async execute(command: LoginCommand): Promise<IssuedSession> {
+        return this._loginApp.login(command.email, command.password, command.rememberMe);
     }
 }

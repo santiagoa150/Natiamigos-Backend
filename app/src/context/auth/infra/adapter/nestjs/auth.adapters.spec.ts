@@ -12,11 +12,10 @@ import type { AuthenticatedRequest } from './jwt-auth.guard';
 import { NestJwtRepository } from './jwt.repository';
 import { REFRESH_TOKEN_COOKIE, RefreshTokenCookie } from './refresh-token.cookie';
 
-const PAYLOAD = { sub: 'user-1', email: 'ana@natiamigos.test' };
+const PAYLOAD = { sub: 'user-1', email: 'ana@natiamigos.test', sid: 'session-1' };
 const CONFIG = {
     API_KEY: 'api-key-0123456789-0123456789-0123456789',
     JWT_ACCESS_TOKEN_SECRET: 'access-secret-0123456789-0123456789',
-    JWT_REFRESH_TOKEN_SECRET: 'refresh-secret-0123456789-0123456789',
     JWT_ACCESS_TOKEN_EXPIRATION: '15m',
     JWT_REFRESH_TOKEN_EXPIRATION: '7d',
     APP_GLOBAL_PREFIX: '/api/',
@@ -36,17 +35,28 @@ describe('NestApiKeyRepository', () => {
 describe('NestJwtRepository', () => {
     const repository = new NestJwtRepository(new JwtService(), configWith(CONFIG));
 
-    it('issues access and refresh tokens that only verify as what they are', async () => {
-        const { accessToken, refreshToken } = await repository.generateTokens(PAYLOAD);
+    it('issues access tokens with the user and the session, and rejects any other token', async () => {
+        const accessToken = await repository.generateAccessToken(PAYLOAD);
 
         await expect(repository.verifyAccessToken(accessToken)).resolves.toEqual(expect.objectContaining(PAYLOAD));
-        await expect(repository.verifyRefreshToken(refreshToken)).resolves.toEqual(expect.objectContaining(PAYLOAD));
-        expect((await exceptionOf(() => repository.verifyAccessToken(refreshToken))).getStatus()).toBe(
+        const forged = await new JwtService().signAsync(PAYLOAD, { secret: 'another-secret-0123456789-0123456789' });
+        expect((await exceptionOf(() => repository.verifyAccessToken(forged))).getStatus()).toBe(
             HttpStatus.UNAUTHORIZED,
         );
-        expect((await exceptionOf(() => repository.verifyRefreshToken(accessToken))).getStatus()).toBe(
-            HttpStatus.UNAUTHORIZED,
+    });
+
+    it('generates random refresh tokens of 256 bits, and hashes them with SHA-256', () => {
+        const token = repository.generateRefreshToken();
+
+        expect(token).toMatch(/^[\w-]{43}$/);
+        expect(repository.generateRefreshToken()).not.toBe(token);
+        expect(repository.hashRefreshToken('abc')).toBe(
+            'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
         );
+    });
+
+    it('gives the lifetime of the sessions', () => {
+        expect(repository.sessionLifetime()).toBe(7 * 24 * 60 * 60 * 1000);
     });
 
     it('issues access tokens that expire with the configured lifetime', async () => {
@@ -97,10 +107,12 @@ describe('RefreshTokenCookie', () => {
     const cookie = new RefreshTokenCookie(configWith(CONFIG));
     const options = { httpOnly: true, secure: true, sameSite: 'strict', path: '/api/auth' };
 
+    const expiresAt = new Date(Date.now() + 60_000);
+
     it('writes a session cookie, only sent to the auth endpoints', () => {
         const response = { cookie: jest.fn() };
 
-        cookie.write(response as unknown as Response, 'refresh', false);
+        cookie.write(response as unknown as Response, 'refresh', false, expiresAt);
 
         expect(response.cookie).toHaveBeenCalledWith(REFRESH_TOKEN_COOKIE, 'refresh', {
             ...options,
@@ -108,15 +120,19 @@ describe('RefreshTokenCookie', () => {
         });
     });
 
-    it('writes a cookie that lasts as long as the refresh token when the user wants to be remembered', () => {
+    it('writes a cookie that lasts until the session expires when the user wants to be remembered', () => {
+        jest.useFakeTimers({ now: new Date('2026-03-05T14:30:00.000Z') });
         const response = { cookie: jest.fn() };
 
-        cookie.write(response as unknown as Response, 'refresh', true);
+        cookie.write(response as unknown as Response, 'refresh', true, new Date('2026-03-05T14:31:00.000Z'));
+        cookie.write(response as unknown as Response, 'refresh', true, new Date('2026-03-05T14:29:00.000Z'));
 
-        expect(response.cookie).toHaveBeenCalledWith(REFRESH_TOKEN_COOKIE, 'refresh', {
+        expect(response.cookie).toHaveBeenNthCalledWith(1, REFRESH_TOKEN_COOKIE, 'refresh', {
             ...options,
-            maxAge: 7 * 24 * 60 * 60 * 1000,
+            maxAge: 60_000,
         });
+        expect(response.cookie).toHaveBeenNthCalledWith(2, REFRESH_TOKEN_COOKIE, 'refresh', { ...options, maxAge: 0 });
+        jest.useRealTimers();
     });
 
     it('reads the cookie, or null without it', () => {

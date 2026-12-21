@@ -10,7 +10,9 @@ export function ApiLogout(): MethodDecorator {
     return applyDecorators(
         ApiOperation({
             summary: 'Logs out the current session.',
-            description: `Clears the httpOnly "${REFRESH_TOKEN_COOKIE}" cookie.`,
+            description:
+                `Ends the session of the httpOnly "${REFRESH_TOKEN_COOKIE}" cookie, whose access tokens stop working ` +
+                'at once, and clears the cookie. Without a cookie, or with one of an ended session, it only clears it.',
         }),
         ApiOkResponse({ description: 'The session was closed successfully.', type: HttpSuccessfulResponse }),
     );

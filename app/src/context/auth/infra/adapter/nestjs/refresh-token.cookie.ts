@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { CookieOptions, Request, Response } from 'express';
-import ms, { type StringValue } from 'ms';
 
 export const REFRESH_TOKEN_COOKIE = 'natiamigos_rt';
 
@@ -13,7 +12,7 @@ export const REFRESH_TOKEN_COOKIE = 'natiamigos_rt';
 @Injectable()
 export class RefreshTokenCookie {
     /**
-     * @param _configService - Used to read the cookie security flag, the API prefix and the token expiration.
+     * @param _configService - Used to read the cookie security flag and the API prefix.
      */
     constructor(private readonly _configService: ConfigService) {}
 
@@ -21,13 +20,12 @@ export class RefreshTokenCookie {
      * Writes the refresh token cookie.
      * @param response - The Express response.
      * @param refreshToken - The refresh token to store.
-     * @param persistent - When true, the cookie survives browser restarts until the token expires;
+     * @param persistent - When true, the cookie survives browser restarts until the session expires;
      * otherwise it is a session cookie.
+     * @param expiresAt - When the session expires.
      */
-    public write(response: Response, refreshToken: string, persistent: boolean): void {
-        const maxAge = persistent
-            ? ms(this._configService.get<string>('JWT_REFRESH_TOKEN_EXPIRATION') as StringValue)
-            : undefined;
+    public write(response: Response, refreshToken: string, persistent: boolean, expiresAt: Date): void {
+        const maxAge = persistent ? Math.max(0, expiresAt.getTime() - Date.now()) : undefined;
         response.cookie(REFRESH_TOKEN_COOKIE, refreshToken, { ...this._options(), maxAge });
     }
 

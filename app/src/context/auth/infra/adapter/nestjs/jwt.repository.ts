@@ -1,20 +1,24 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import type { StringValue } from 'ms';
+import ms, { type StringValue } from 'ms';
 import { Exception } from '@shared/domain/error/exception';
 import { AuthErrorMessages } from '../../../domain/error/auth-error.constant';
-import { AuthTokens, TokenPayload, TokenRepository } from '../../../domain/port/token.repository';
+import { TokenPayload, TokenRepository } from '../../../domain/port/token.repository';
+
+/** The random bytes of a refresh token: 256 bits, so it cannot be guessed. */
+const REFRESH_TOKEN_BYTES = 32;
 
 /**
- * NestJwtRepository is the @nestjs/jwt-based implementation of the TokenRepository port.
- * It signs the access and refresh tokens with independent secrets and expirations.
+ * NestJwtRepository is the implementation of the TokenRepository port: the access tokens are JWTs signed with
+ * @nestjs/jwt, and the refresh tokens are random values from node:crypto, kept by their SHA-256 hash.
  */
 @Injectable()
 export class NestJwtRepository implements TokenRepository {
     /**
-     * @param _jwtService - Used to sign and verify the tokens.
-     * @param _configService - Used to read the JWT secrets and expirations.
+     * @param _jwtService - Used to sign and verify the access tokens.
+     * @param _configService - Used to read the JWT secret and the lifetimes.
      */
     constructor(
         private readonly _jwtService: JwtService,
@@ -24,32 +28,11 @@ export class NestJwtRepository implements TokenRepository {
     /**
      * @inheritDoc
      */
-    public async generateTokens(payload: TokenPayload): Promise<AuthTokens> {
-        const [accessToken, refreshToken] = await Promise.all([
-            this.generateAccessToken(payload),
-            this._signToken(payload, 'JWT_REFRESH_TOKEN_SECRET', 'JWT_REFRESH_TOKEN_EXPIRATION'),
-        ]);
-        return { accessToken, refreshToken };
-    }
-
-    /**
-     * @inheritDoc
-     */
     public async generateAccessToken(payload: TokenPayload): Promise<string> {
-        return this._signToken(payload, 'JWT_ACCESS_TOKEN_SECRET', 'JWT_ACCESS_TOKEN_EXPIRATION');
-    }
-
-    /**
-     * @inheritDoc
-     */
-    public async verifyRefreshToken(refreshToken: string): Promise<TokenPayload> {
-        try {
-            return await this._jwtService.verifyAsync<TokenPayload>(refreshToken, {
-                secret: this._configService.get<string>('JWT_REFRESH_TOKEN_SECRET'),
-            });
-        } catch (error) {
-            throw new Exception(AuthErrorMessages.invalidRefreshToken(), HttpStatus.UNAUTHORIZED, error);
-        }
+        return this._jwtService.signAsync(payload, {
+            secret: this._configService.get<string>('JWT_ACCESS_TOKEN_SECRET'),
+            expiresIn: this._configService.get<string>('JWT_ACCESS_TOKEN_EXPIRATION') as StringValue,
+        });
     }
 
     /**
@@ -66,15 +49,24 @@ export class NestJwtRepository implements TokenRepository {
     }
 
     /**
-     * Signs a token with the secret and expiration read from the given environment variable names.
-     * @param payload - The data to encode into the token.
-     * @param secretKey - The environment variable name holding the signing secret.
-     * @param expirationKey - The environment variable name holding the token expiration.
+     * @inheritDoc
      */
-    private async _signToken(payload: TokenPayload, secretKey: string, expirationKey: string): Promise<string> {
-        return this._jwtService.signAsync(payload, {
-            secret: this._configService.get<string>(secretKey),
-            expiresIn: this._configService.get<string>(expirationKey) as StringValue,
-        });
+    public generateRefreshToken(): string {
+        return randomBytes(REFRESH_TOKEN_BYTES).toString('base64url');
+    }
+
+    /**
+     * @inheritDoc
+     * A plain SHA-256 is enough: the token is random and long, so it cannot be found from its hash by trying values.
+     */
+    public hashRefreshToken(refreshToken: string): string {
+        return createHash('sha256').update(refreshToken).digest('hex');
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public sessionLifetime(): number {
+        return ms(this._configService.get<string>('JWT_REFRESH_TOKEN_EXPIRATION') as StringValue);
     }
 }

@@ -23,7 +23,8 @@ export class LoginRequest {
 
     @ApiPropertyOptional({
         description:
-            'When true, the refresh token cookie persists until it expires; otherwise it ends with the browser session.',
+            'When true, the refresh token cookie persists until the session expires; otherwise it ends with the ' +
+            'browser session.',
         example: false,
         default: false,
     })

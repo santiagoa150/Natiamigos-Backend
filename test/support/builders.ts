@@ -1,3 +1,4 @@
+import { AuthSession } from '../../app/src/context/auth/domain/auth-session';
 import { Client } from '../../app/src/context/client/domain/client';
 import { Contribution, ContributionAudit } from '../../app/src/context/contribution/domain/contribution';
 import { Natillera } from '../../app/src/context/natillera/domain/natillera';
@@ -85,4 +86,24 @@ export function aRole(
 
 export function aModule(name: string, icon = 'icon'): SystemModule {
     return SystemModule.create(`module-${name}`, name, icon, true);
+}
+
+/** When the sessions of the builders started, and how long they last. */
+export const SESSION_STARTED_AT = new Date('2026-03-05T14:30:00.000Z');
+export const SESSION_LIFETIME = 7 * 24 * 60 * 60 * 1000;
+
+export function anAuthSession(
+    overrides: { tokenHash?: string; userId?: string; persistent?: boolean } = {},
+): AuthSession {
+    return AuthSession.create(
+        'session-1',
+        overrides.userId ?? 'user-1',
+        overrides.tokenHash ?? 'hash-1',
+        null,
+        null,
+        overrides.persistent ?? false,
+        SESSION_STARTED_AT,
+        new Date(SESSION_STARTED_AT.getTime() + SESSION_LIFETIME),
+        null,
+    );
 }

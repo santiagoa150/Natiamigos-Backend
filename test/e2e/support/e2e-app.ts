@@ -5,8 +5,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../../app/src/app.module';
 import { configureApp } from '../../../app/src/app.setup';
-import { TOKEN_REPOSITORY } from '../../../app/src/context/auth/domain/port/token.repository';
-import type { TokenRepository } from '../../../app/src/context/auth/domain/port/token.repository';
+import { SessionApp } from '../../../app/src/context/auth/app/session.app';
 
 /** The password every user created by the e2e tests has. */
 export const E2E_PASSWORD = 'E2e-Passw0rd!';
@@ -32,7 +31,7 @@ export interface E2eUser {
 }
 
 /** The tables the e2e tests write to. Roles and modules are reference data from the migrations and stay. */
-const TEST_DATA_TABLES = ['contributions', 'natillera_clients', 'natilleras', 'clients', 'users'];
+const TEST_DATA_TABLES = ['auth_sessions', 'contributions', 'natillera_clients', 'natilleras', 'clients', 'users'];
 
 let userCount = 0;
 
@@ -77,8 +76,8 @@ export class E2eApp {
     }
 
     /**
-     * Registers a user through the API (POST /users) and issues it an access token without logging in, so the tests do
-     * not run into the login rate limit.
+     * Registers a user through the API (POST /users) and starts it a session without logging in, so the tests do not
+     * run into the login rate limit.
      * @param role - The role of the user: ADMIN, OWNER or CLIENT.
      * @param clientId - The client the user is linked to, if any.
      */
@@ -94,8 +93,19 @@ export class E2eApp {
         if (clientId !== null) {
             await this.sql('UPDATE users SET client_id = $1 WHERE id = $2', [clientId, id]);
         }
-        const tokens = this._app.get<symbol, TokenRepository>(TOKEN_REPOSITORY, { strict: false });
-        return { id, email, token: await tokens.generateAccessToken({ sub: id, email }) };
+        const session = await this._app.get(SessionApp, { strict: false }).start(id, email, false);
+        return { id, email, token: session.accessToken };
+    }
+
+    /**
+     * Starts another session for a user without logging in, as the login does.
+     * @param user - The user.
+     * @param persistent - Whether the user asks to be remembered.
+     * @returns Its access token, and its refresh token as the Cookie header the browser sends.
+     */
+    public async startSession(user: E2eUser, persistent = false): Promise<{ accessToken: string; cookie: string }> {
+        const session = await this._app.get(SessionApp, { strict: false }).start(user.id, user.email, persistent);
+        return { accessToken: session.accessToken, cookie: `natiamigos_rt=${session.refreshToken}` };
     }
 
     /**
