@@ -3,8 +3,10 @@ import type { Repository } from 'typeorm';
 import { aRole } from '@test/support/builders';
 import { exceptionOf, mockOf, syncExceptionOf } from '@test/support/unit';
 import { RoleApp } from './app/role.app';
-import { GetRoleByNameQueryHandler } from './app/query/get-role-by-name.query-handler';
-import { GetRoleByNameQuery } from './app/query/get-role-by-name.query';
+import { EnsureRoleExistsQueryHandler } from './app/query/ensure-role-exists.query-handler';
+import { EnsureRoleExistsQuery } from './app/query/ensure-role-exists.query';
+import { GetRoleModulesQueryHandler } from './app/query/get-role-modules.query-handler';
+import { GetRoleModulesQuery } from './app/query/get-role-modules.query';
 import type { RoleRepository } from './domain/port/role.repository';
 import { Role } from './domain/role';
 import { RoleNameValueObject } from './domain/value-object/role-name.value-object';
@@ -54,14 +56,36 @@ describe('Role', () => {
 });
 
 describe('RoleApp', () => {
-    it('reads a role by name, through its query handler too', async () => {
-        const repository = mockOf<RoleRepository>('getByName');
-        const role = aRole();
-        repository.getByName.mockResolvedValue(role);
-        const app = new RoleApp(repository);
+    const repository = mockOf<RoleRepository>('getByName');
+    const app = new RoleApp(repository);
 
-        await expect(new GetRoleByNameQueryHandler(app).execute(new GetRoleByNameQuery('OWNER'))).resolves.toBe(role);
+    beforeEach(() => {
+        repository.getByName.mockResolvedValue(aRole('OWNER', ['NATILLERA', 'CLIENTS'], 'CLIENTS'));
+    });
+
+    it('picks the modules its role grants among the given ones, in its order, and the default one', async () => {
+        const query = new GetRoleModulesQuery('OWNER', ['SAVINGS', 'CLIENTS', 'NATILLERA']);
+
+        await expect(new GetRoleModulesQueryHandler(app).execute(query)).resolves.toEqual({
+            modules: ['NATILLERA', 'CLIENTS'],
+            defaultModule: 'CLIENTS',
+        });
         expect(repository.getByName).toHaveBeenCalledWith(RoleNameValueObject.create('OWNER'));
+    });
+
+    it('gives no modules for a role that is not stored', async () => {
+        repository.getByName.mockResolvedValue(null);
+
+        await expect(app.modulesOf('CLIENT', ['SAVINGS'])).resolves.toBeNull();
+    });
+
+    it('checks that a role exists, through its query handler', async () => {
+        const handler = new EnsureRoleExistsQueryHandler(app);
+
+        await expect(handler.execute(new EnsureRoleExistsQuery('CLIENT'))).resolves.toBeUndefined();
+        expect((await exceptionOf(() => handler.execute(new EnsureRoleExistsQuery('ROOT')))).getStatus()).toBe(
+            HttpStatus.BAD_REQUEST,
+        );
     });
 });
 

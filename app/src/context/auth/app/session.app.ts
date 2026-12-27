@@ -4,8 +4,8 @@ import { Exception } from '@shared/domain/error/exception';
 import { LOCK_REPOSITORY } from '@shared/domain/port/lock.repository';
 import type { LockRepository } from '@shared/domain/port/lock.repository';
 import { IdValueObject } from '@shared/domain/value-object/id.value-object';
-import { GetUserByIdQuery } from '../../user/app/query/get-user-by-id.query';
-import type { User } from '../../user/domain/user';
+import { GetUserSummaryQuery } from '../../user/app/query/get-user-summary.query';
+import type { UserSummary } from '../../user/app/query/get-user-summary.query';
 import { AuthSession } from '../domain/auth-session';
 import { AuthErrorMessages } from '../domain/error/auth-error.constant';
 import { AUTH_SESSION_REPOSITORY } from '../domain/port/auth-session.repository';
@@ -106,12 +106,12 @@ export class SessionApp {
                 throw this.invalidRefreshToken();
             }
             if (use === 'GRACE') {
-                return this.issue(session, user.email.toString(), null);
+                return this.issue(session, user.email, null);
             }
             const newToken = this._tokens.generateRefreshToken();
             session.rotate(this._tokens.hashRefreshToken(newToken), now);
             await this._sessions.save(session);
-            return this.issue(session, user.email.toString(), newToken);
+            return this.issue(session, user.email, newToken);
         });
     }
 
@@ -164,9 +164,11 @@ export class SessionApp {
         };
     }
 
-    private async activeUser(userId: string): Promise<User | null> {
-        const user = await this._queryBus.execute<GetUserByIdQuery, User | null>(new GetUserByIdQuery(userId));
-        return user?.status.isActive() ? user : null;
+    private async activeUser(userId: string): Promise<UserSummary | null> {
+        const user = await this._queryBus.execute<GetUserSummaryQuery, UserSummary | null>(
+            new GetUserSummaryQuery(userId),
+        );
+        return user?.active ? user : null;
     }
 
     private async revoke(session: AuthSession, now: Date): Promise<void> {

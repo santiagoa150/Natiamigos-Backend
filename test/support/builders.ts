@@ -5,6 +5,7 @@ import { Natillera } from '../../app/src/context/natillera/domain/natillera';
 import type { NatilleraTerms } from '../../app/src/context/natillera/domain/natillera';
 import { Role } from '../../app/src/context/role/domain/role';
 import { SystemModule } from '../../app/src/context/system-module/domain/system-module';
+import type { UserSummary } from '../../app/src/context/user/app/query/get-user-summary.query';
 import { User } from '../../app/src/context/user/domain/user';
 
 /**
@@ -73,6 +74,18 @@ export function aUser(
         overrides.role ?? 'OWNER',
         overrides.clientId ?? null,
     );
+}
+
+export function aUserSummary(
+    overrides: { id?: string; active?: boolean; role?: string; clientId?: string | null } = {},
+): UserSummary {
+    return {
+        id: overrides.id ?? 'user-1',
+        email: 'ana@natiamigos.test',
+        active: overrides.active ?? true,
+        role: overrides.role ?? 'OWNER',
+        clientId: overrides.clientId ?? null,
+    };
 }
 
 export function aRole(

@@ -1,12 +1,11 @@
 import { HttpStatus } from '@nestjs/common';
-import type { CryptoRepository } from '@shared/domain/port/crypto.repository';
 import type { LockRepository } from '@shared/domain/port/lock.repository';
 import type { IdValueObject } from '@shared/domain/value-object/id.value-object';
-import { anAuthSession, aUser, SESSION_LIFETIME, SESSION_STARTED_AT } from '@test/support/builders';
+import { anAuthSession, aUserSummary, SESSION_LIFETIME, SESSION_STARTED_AT } from '@test/support/builders';
 import { exceptionOf, fakeBus, mockOf } from '@test/support/unit';
 import type { FakeBus, Mocked } from '@test/support/unit';
-import { GetUserByEmailQuery } from '../../user/app/query/get-user-by-email.query';
-import { GetUserByIdQuery } from '../../user/app/query/get-user-by-id.query';
+import { GetUserSummaryQuery } from '../../user/app/query/get-user-summary.query';
+import { VerifyUserCredentialsQuery } from '../../user/app/query/verify-user-credentials.query';
 import type { AuthSession } from '../domain/auth-session';
 import { ROTATION_GRACE_PERIOD } from '../domain/auth-session';
 import { AuthErrorMessages } from '../domain/error/auth-error.constant';
@@ -21,10 +20,10 @@ import { LogoutCommandHandler } from './command/logout.command-handler';
 import { LogoutCommand } from './command/logout.command';
 import { RefreshTokenCommandHandler } from './command/refresh-token.command-handler';
 import { RefreshTokenCommand } from './command/refresh-token.command';
-import { ValidateAccessTokenCommandHandler } from './command/validate-access-token.command-handler';
-import { ValidateAccessTokenCommand } from './command/validate-access-token.command';
-import { ValidateApiKeyCommandHandler } from './command/validate-api-key.command-handler';
-import { ValidateApiKeyCommand } from './command/validate-api-key.command';
+import { ValidateAccessTokenQueryHandler } from './query/validate-access-token.query-handler';
+import { ValidateAccessTokenQuery } from './query/validate-access-token.query';
+import { ValidateApiKeyQueryHandler } from './query/validate-api-key.query-handler';
+import { ValidateApiKeyQuery } from './query/validate-api-key.query';
 import { LoginApp } from './login.app';
 import { SessionApp } from './session.app';
 
@@ -45,8 +44,8 @@ describe('auth apps', () => {
     beforeEach(() => {
         jest.useFakeTimers({ now: after(60_000) });
         bus = fakeBus()
-            .on(GetUserByEmailQuery, () => aUser())
-            .on(GetUserByIdQuery, () => aUser());
+            .on(VerifyUserCredentialsQuery, (query) => (query.password === 'pass' ? aUserSummary() : null))
+            .on(GetUserSummaryQuery, () => aUserSummary());
         // The session of the builders holds refresh-1, so the tokens generated in a test start at refresh-2.
         refreshTokens = 1;
         tokens = mockOf<TokenRepository>(
@@ -79,18 +78,19 @@ describe('auth apps', () => {
     });
 
     describe('LoginApp', () => {
-        let crypto: Mocked<CryptoRepository>;
-        const login = () => new LoginApp(bus as never, crypto, sessionApp).login('ana@natiamigos.test', 'pass', true);
+        let password: string;
+        const login = () => new LoginApp(bus as never, sessionApp).login('ana@natiamigos.test', password, true);
 
         beforeEach(() => {
-            crypto = mockOf<CryptoRepository>('hash', 'compare');
-            crypto.compare.mockResolvedValue(true);
+            password = 'pass';
         });
 
         it('starts a session for an active user with the right password', async () => {
             const session = await login();
 
-            expect(crypto.compare).toHaveBeenCalledWith('pass', 'hashed-password');
+            expect(bus.sent(VerifyUserCredentialsQuery)[0]).toEqual(
+                new VerifyUserCredentialsQuery('ana@natiamigos.test', 'pass'),
+            );
             expect(session).toEqual({
                 accessToken: expect.stringMatching(/^access-for-/) as unknown,
                 refreshToken: 'refresh-2',
@@ -100,8 +100,8 @@ describe('auth apps', () => {
         });
 
         it.each<[string, () => void]>([
-            ['the email is unknown', () => bus.on(GetUserByEmailQuery, () => null)],
-            ['the password is wrong', () => crypto.compare.mockResolvedValue(false)],
+            ['the email is unknown', () => bus.on(VerifyUserCredentialsQuery, () => null)],
+            ['the password is wrong', () => (password = 'wrong')],
         ])('answers the same 401 when %s', async (_case, arrange) => {
             arrange();
 
@@ -113,7 +113,7 @@ describe('auth apps', () => {
         });
 
         it('forbids an inactive user', async () => {
-            bus.on(GetUserByEmailQuery, () => aUser({ status: 'INACTIVE' }));
+            bus.on(VerifyUserCredentialsQuery, () => aUserSummary({ active: false }));
 
             expect((await exceptionOf(login)).getStatus()).toBe(HttpStatus.FORBIDDEN);
         });
@@ -214,10 +214,10 @@ describe('auth apps', () => {
                 );
             });
 
-            it.each([null, aUser({ status: 'INACTIVE' })])(
+            it.each([null, aUserSummary({ active: false })])(
                 'revokes the session of a user that is gone or inactive (%#)',
                 async (user) => {
-                    bus.on(GetUserByIdQuery, () => user);
+                    bus.on(GetUserSummaryQuery, () => user);
 
                     expect((await exceptionOf(() => sessionApp.refresh('refresh-1'))).getStatus()).toBe(
                         HttpStatus.UNAUTHORIZED,
@@ -267,7 +267,7 @@ describe('auth apps', () => {
                 ['has a session that does not exist', () => (stored = null)],
                 ['has a session that ended', () => stored?.revoke()],
                 ['has the session of another user', () => (stored = anAuthSession({ userId: 'user-2' }))],
-                ['has an inactive user', () => bus.on(GetUserByIdQuery, () => aUser({ status: 'INACTIVE' }))],
+                ['has an inactive user', () => bus.on(GetUserSummaryQuery, () => aUserSummary({ active: false }))],
             ])('rejects an access token that %s', async (_case, arrange) => {
                 arrange();
 
@@ -305,13 +305,13 @@ describe('auth handlers', () => {
         [
             'ValidateAccessToken',
             'validate',
-            (app: never) => new ValidateAccessTokenCommandHandler(app).execute(new ValidateAccessTokenCommand('a')),
+            (app: never) => new ValidateAccessTokenQueryHandler(app).execute(new ValidateAccessTokenQuery('a')),
             ['a'],
         ],
         [
             'ValidateApiKey',
             'validate',
-            (app: never) => new ValidateApiKeyCommandHandler(app).execute(new ValidateApiKeyCommand('k')),
+            (app: never) => new ValidateApiKeyQueryHandler(app).execute(new ValidateApiKeyQuery('k')),
             ['k'],
         ],
     ])('%s delegates to its app', async (name, method, run, args) => {

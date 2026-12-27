@@ -1,10 +1,10 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import { Exception } from '@shared/domain/error/exception';
-import { GetUserByIdQuery } from '../../user/app/query/get-user-by-id.query';
-import type { User } from '../../user/domain/user';
-import { GetRoleByNameQuery } from '../../role/app/query/get-role-by-name.query';
-import type { Role } from '../../role/domain/role';
+import { GetUserSummaryQuery } from '../../user/app/query/get-user-summary.query';
+import type { UserSummary } from '../../user/app/query/get-user-summary.query';
+import { GetRoleModulesQuery } from '../../role/app/query/get-role-modules.query';
+import type { RoleModules } from '../../role/app/query/get-role-modules.query';
 import { SystemModuleErrorMessages } from '../domain/error/system-module-error.constant';
 import { SystemModule } from '../domain/system-module';
 import { SYSTEM_MODULE_REPOSITORY } from '../domain/port/system-module.repository';
@@ -43,24 +43,28 @@ export class SystemModuleApp {
      * @returns The enabled modules granted to the user's role, in order, and the default one.
      */
     public async getForUser(userId: string): Promise<UserSystemModules> {
-        const user = await this._queryBus.execute<GetUserByIdQuery, User | null>(new GetUserByIdQuery(userId));
+        const user = await this._queryBus.execute<GetUserSummaryQuery, UserSummary | null>(
+            new GetUserSummaryQuery(userId),
+        );
         if (!user) {
             throw new Exception(SystemModuleErrorMessages.userNotFound(), HttpStatus.UNAUTHORIZED);
         }
 
-        const roleName = user.role.toString();
-        const role = await this._queryBus.execute<GetRoleByNameQuery, Role | null>(new GetRoleByNameQuery(roleName));
-        if (!role) {
-            this._logger.warn(`Role "${roleName}" of user ${userId} does not exist; no modules granted.`);
+        const enabled = await this._repository.getEnabled();
+        const granted = await this._queryBus.execute<GetRoleModulesQuery, RoleModules | null>(
+            new GetRoleModulesQuery(
+                user.role,
+                enabled.map((module) => module.name.toString()),
+            ),
+        );
+        if (!granted) {
+            this._logger.warn(`Role "${user.role}" of user ${userId} does not exist; no modules granted.`);
             return { modules: [], defaultModule: null };
         }
 
-        const enabled = await this._repository.getEnabled();
-        const modules = enabled
-            .filter((module) => role.grants(module.name.toString()))
-            .sort((first, second) => role.compareModules(first.name.toString(), second.name.toString()));
-        const defaultModule = role.defaultModuleAmong(modules.map((module) => module.name.toString()));
-        return { modules, defaultModule };
+        const byName = new Map(enabled.map((module) => [module.name.toString(), module]));
+        const modules = granted.modules.flatMap((name) => byName.get(name) ?? []);
+        return { modules, defaultModule: granted.defaultModule };
     }
 
     /**

@@ -1,11 +1,11 @@
 import { HttpStatus, Logger } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Repository } from 'typeorm';
-import { aModule, aRole, aUser } from '@test/support/builders';
+import { aModule, aUserSummary } from '@test/support/builders';
 import { exceptionOf, fakeBus, httpContext, mockOf, syncExceptionOf } from '@test/support/unit';
 import type { FakeBus, Mocked } from '@test/support/unit';
-import { GetRoleByNameQuery } from '../role/app/query/get-role-by-name.query';
-import { GetUserByIdQuery } from '../user/app/query/get-user-by-id.query';
+import { GetRoleModulesQuery } from '../role/app/query/get-role-modules.query';
+import { GetUserSummaryQuery } from '../user/app/query/get-user-summary.query';
 import { GetUserSystemModulesQueryHandler } from './app/query/get-user-system-modules.query-handler';
 import { GetUserSystemModulesQuery } from './app/query/get-user-system-modules.query';
 import { UserHasSystemModuleQueryHandler } from './app/query/user-has-system-module.query-handler';
@@ -55,28 +55,30 @@ describe('SystemModuleApp', () => {
         repository = mockOf<SystemModuleRepository>('getEnabled');
         repository.getEnabled.mockResolvedValue(ALL);
         bus = fakeBus()
-            .on(GetUserByIdQuery, () => aUser({ role: 'OWNER' }))
-            .on(GetRoleByNameQuery, () => aRole('OWNER', ['NATILLERA', 'CLIENTS'], 'CLIENTS'));
+            .on(GetUserSummaryQuery, () => aUserSummary({ role: 'OWNER' }))
+            .on(GetRoleModulesQuery, () => ({ modules: ['NATILLERA', 'CLIENTS', 'GONE'], defaultModule: 'CLIENTS' }));
         app = new SystemModuleApp(repository, bus as never);
     });
 
-    it("gives the enabled modules of the user's role, in its order, and the default one", async () => {
+    it("gives the enabled modules the user's role grants, in the role's order, and the default one", async () => {
         const { modules, defaultModule } = await app.getForUser('user-1');
 
         expect(modules.map((module) => module.name.toString())).toEqual(['NATILLERA', 'CLIENTS']);
         expect(defaultModule).toBe('CLIENTS');
-        expect(bus.sent(GetRoleByNameQuery)[0].name).toBe('OWNER');
+        expect(bus.sent(GetRoleModulesQuery)[0]).toEqual(
+            new GetRoleModulesQuery('OWNER', ['CONSOLIDATED', 'SAVINGS', 'CLIENTS', 'NATILLERA']),
+        );
     });
 
     it('rejects a user that no longer exists', async () => {
-        bus.on(GetUserByIdQuery, () => null);
+        bus.on(GetUserSummaryQuery, () => null);
 
         expect((await exceptionOf(() => app.getForUser('user-9'))).getStatus()).toBe(HttpStatus.UNAUTHORIZED);
     });
 
     it('grants no module when the role does not exist', async () => {
         jest.spyOn(Logger.prototype, 'warn').mockImplementation();
-        bus.on(GetRoleByNameQuery, () => null);
+        bus.on(GetRoleModulesQuery, () => null);
 
         await expect(app.getForUser('user-1')).resolves.toEqual({ modules: [], defaultModule: null });
         expect(Logger.prototype.warn).toHaveBeenCalled();

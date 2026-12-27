@@ -3,7 +3,6 @@ import { StringValueObject } from '@shared/domain/value-object/string.value-obje
 import { EmailValueObject } from './value-object/email.value-object';
 import { PasswordValueObject } from './value-object/password.value-object';
 import { UserStatusValueObject } from './value-object/user-status.value-object';
-import { RoleNameValueObject } from '../../role/domain/value-object/role-name.value-object';
 
 /**
  * User represents a user in the domain model. A user, whatever its role, can be linked to the client it is, to see its
@@ -16,7 +15,8 @@ export class User {
      * @param _email - The email of the user.
      * @param _password - The password of the user.
      * @param _status - The status of the user.
-     * @param _role - The role of the user, which determines the modules it can use.
+     * @param _role - The name of the role of the user, which determines the modules it can use. The role is owned by the
+     * role context, so it is referenced by its name, which the role context validates on registration.
      * @param _clientId - The identifier of the client the user is, or null when it is not linked to one. The client is
      * owned by the client context, so it is referenced by its identifier.
      */
@@ -26,7 +26,7 @@ export class User {
         private readonly _email: EmailValueObject,
         private readonly _password: PasswordValueObject,
         private readonly _status: UserStatusValueObject,
-        private readonly _role: RoleNameValueObject,
+        private readonly _role: StringValueObject,
         private readonly _clientId: IdValueObject | null = null,
     ) {}
 
@@ -48,7 +48,7 @@ export class User {
             EmailValueObject.create(email),
             PasswordValueObject.create(password),
             UserStatusValueObject.create(status),
-            RoleNameValueObject.create(role),
+            StringValueObject.create(role),
             clientId === null ? null : new IdValueObject(clientId),
         );
     }
@@ -63,7 +63,7 @@ export class User {
             EmailValueObject.create(email),
             PasswordValueObject.create(password),
             UserStatusValueObject.createActive(),
-            RoleNameValueObject.create(role),
+            StringValueObject.create(role),
         );
     }
 
@@ -87,7 +87,7 @@ export class User {
         return this._status;
     }
 
-    get role(): RoleNameValueObject {
+    get role(): StringValueObject {
         return this._role;
     }
 

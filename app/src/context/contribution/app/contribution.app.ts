@@ -12,8 +12,8 @@ import { GetNatilleraClientIdsQuery } from '../../natillera/app/query/get-natill
 import { GetNatilleraSummaryQuery } from '../../natillera/app/query/get-natillera-summary.query';
 import { natilleraClientLockKey } from '../../natillera/app/natillera-client.lock';
 import type { NatilleraSummary } from '../../natillera/app/query/get-natillera-summary.query';
-import { GetUserByIdQuery } from '../../user/app/query/get-user-by-id.query';
-import type { User } from '../../user/domain/user';
+import { GetUserSummaryQuery } from '../../user/app/query/get-user-summary.query';
+import type { UserSummary } from '../../user/app/query/get-user-summary.query';
 import { Contribution, ContributionSlot } from '../domain/contribution';
 import { ContributionErrorCodes, ContributionErrorMessages } from '../domain/error/contribution-error.constant';
 import { CONTRIBUTION_REPOSITORY } from '../domain/port/contribution.repository';
@@ -123,8 +123,10 @@ export class ContributionApp {
      * part in it; each with its code.
      */
     public async getStatementOfUser(userId: string): Promise<ClientStatement> {
-        const user = await this._queryBus.execute<GetUserByIdQuery, User | null>(new GetUserByIdQuery(userId));
-        const clientId = user?.clientId?.toString();
+        const user = await this._queryBus.execute<GetUserSummaryQuery, UserSummary | null>(
+            new GetUserSummaryQuery(userId),
+        );
+        const clientId = user?.clientId;
         if (!clientId) {
             throw new Exception(
                 ContributionErrorMessages.userWithoutClient(),

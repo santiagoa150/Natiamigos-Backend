@@ -1,10 +1,9 @@
-import type { CommandBus } from '@nestjs/cqrs';
 import { HttpStatus } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { Request, Response } from 'express';
 import { configWith, exceptionOf, fakeBus, httpContext } from '@test/support/unit';
-import { ValidateAccessTokenCommand } from '../../../app/command/validate-access-token.command';
-import { ValidateApiKeyCommand } from '../../../app/command/validate-api-key.command';
+import { ValidateAccessTokenQuery } from '../../../app/query/validate-access-token.query';
+import { ValidateApiKeyQuery } from '../../../app/query/validate-api-key.query';
 import { ApiKeyGuard } from './api-key.guard';
 import { NestApiKeyRepository } from './api-key.repository';
 import { JwtAuthGuard } from './jwt-auth.guard';
@@ -68,15 +67,15 @@ describe('NestJwtRepository', () => {
 });
 
 describe('JwtAuthGuard', () => {
-    const commands = fakeBus<CommandBus>().on(ValidateAccessTokenCommand, () => PAYLOAD);
-    const guard = new JwtAuthGuard(commands);
+    const queries = fakeBus().on(ValidateAccessTokenQuery, () => PAYLOAD);
+    const guard = new JwtAuthGuard(queries);
 
     it('puts the payload of a valid bearer token on the request', async () => {
         const request = { headers: { authorization: 'Bearer token-1' } } as AuthenticatedRequest;
 
         await expect(guard.canActivate(httpContext(request))).resolves.toBe(true);
         expect(request.user).toBe(PAYLOAD);
-        expect(commands.sent(ValidateAccessTokenCommand)[0].accessToken).toBe('token-1');
+        expect(queries.sent(ValidateAccessTokenQuery)[0].accessToken).toBe('token-1');
     });
 
     it.each([undefined, 'Basic abc', 'Bearer', 'Bearer '])('rejects the authorization header %p', async (header) => {
@@ -89,8 +88,8 @@ describe('JwtAuthGuard', () => {
 });
 
 describe('ApiKeyGuard', () => {
-    const commands = fakeBus<CommandBus>().on(ValidateApiKeyCommand, (command) => command.apiKey === 'good');
-    const guard = new ApiKeyGuard(commands);
+    const queries = fakeBus().on(ValidateApiKeyQuery, (query) => query.apiKey === 'good');
+    const guard = new ApiKeyGuard(queries);
 
     it('lets in a request with a valid API key', async () => {
         await expect(guard.canActivate(httpContext({ headers: { 'x-api-key': 'good' } }))).resolves.toBe(true);

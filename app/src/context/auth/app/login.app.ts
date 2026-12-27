@@ -1,10 +1,8 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import { Exception } from '@shared/domain/error/exception';
-import { CRYPTO_REPOSITORY } from '@shared/domain/port/crypto.repository';
-import type { CryptoRepository } from '@shared/domain/port/crypto.repository';
-import { GetUserByEmailQuery } from '../../user/app/query/get-user-by-email.query';
-import type { User } from '../../user/domain/user';
+import type { UserSummary } from '../../user/app/query/get-user-summary.query';
+import { VerifyUserCredentialsQuery } from '../../user/app/query/verify-user-credentials.query';
 import { AuthErrorMessages } from '../domain/error/auth-error.constant';
 import { SessionApp } from './session.app';
 import type { IssuedSession } from './session.app';
@@ -15,13 +13,11 @@ import type { IssuedSession } from './session.app';
 @Injectable()
 export class LoginApp {
     /**
-     * @param _queryBus - The query bus used to look up the user in the User context.
-     * @param _cryptoRepository - The repository used to compare the provided password against the stored hash.
+     * @param _queryBus - The query bus used to check the credentials in the User context, which keeps the password.
      * @param _sessionApp - The application service that starts the session of the user.
      */
     constructor(
         private readonly _queryBus: QueryBus,
-        @Inject(CRYPTO_REPOSITORY) private readonly _cryptoRepository: CryptoRepository,
         private readonly _sessionApp: SessionApp,
     ) {}
 
@@ -38,14 +34,16 @@ export class LoginApp {
      * @throws Exception (403) if the user is inactive.
      */
     public async login(email: string, password: string, persistent: boolean): Promise<IssuedSession> {
-        const user = await this._queryBus.execute<GetUserByEmailQuery, User | null>(new GetUserByEmailQuery(email));
-        if (!user || !(await this._cryptoRepository.compare(password, user.password.toString()))) {
+        const user = await this._queryBus.execute<VerifyUserCredentialsQuery, UserSummary | null>(
+            new VerifyUserCredentialsQuery(email, password),
+        );
+        if (!user) {
             throw new Exception(AuthErrorMessages.invalidCredentials(), HttpStatus.UNAUTHORIZED);
         }
-        if (!user.status.isActive()) {
+        if (!user.active) {
             throw new Exception(AuthErrorMessages.userInactive(), HttpStatus.FORBIDDEN);
         }
 
-        return this._sessionApp.start(user.id.toString(), user.email.toString(), persistent);
+        return this._sessionApp.start(user.id, user.email, persistent);
     }
 }

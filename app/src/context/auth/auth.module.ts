@@ -9,8 +9,8 @@ import { SessionApp } from './app/session.app';
 import { LoginCommandHandler } from './app/command/login.command-handler';
 import { LogoutCommandHandler } from './app/command/logout.command-handler';
 import { RefreshTokenCommandHandler } from './app/command/refresh-token.command-handler';
-import { ValidateAccessTokenCommandHandler } from './app/command/validate-access-token.command-handler';
-import { ValidateApiKeyCommandHandler } from './app/command/validate-api-key.command-handler';
+import { ValidateAccessTokenQueryHandler } from './app/query/validate-access-token.query-handler';
+import { ValidateApiKeyQueryHandler } from './app/query/validate-api-key.query-handler';
 import { AuthErrorMessages } from './domain/error/auth-error.constant';
 import { API_KEY_REPOSITORY } from './domain/port/api-key.repository';
 import { AUTH_SESSION_REPOSITORY } from './domain/port/auth-session.repository';
@@ -42,8 +42,8 @@ import { PostgresAuthSessionRepository } from './infra/adapter/postgres/auth-ses
         ApiKeyApp,
         LoginApp,
         SessionApp,
-        ValidateAccessTokenCommandHandler,
-        ValidateApiKeyCommandHandler,
+        ValidateAccessTokenQueryHandler,
+        ValidateApiKeyQueryHandler,
         LoginCommandHandler,
         LogoutCommandHandler,
         RefreshTokenCommandHandler,

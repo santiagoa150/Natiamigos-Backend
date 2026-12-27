@@ -1,22 +1,22 @@
 import { CanActivate, ExecutionContext, HttpStatus, Injectable } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
+import { QueryBus } from '@nestjs/cqrs';
 import { Request } from 'express';
 import { Exception } from '@shared/domain/error/exception';
 import { AuthErrorMessages } from '../../../domain/error/auth-error.constant';
-import { ValidateApiKeyCommand } from '../../../app/command/validate-api-key.command';
+import { ValidateApiKeyQuery } from '../../../app/query/validate-api-key.query';
 
 export const API_KEY_HEADER = 'x-api-key';
 
 /**
- * ApiKeyGuard protects routes behind a valid API key, dispatching a ValidateApiKeyCommand
- * through the CQRS command bus to perform the actual validation.
+ * ApiKeyGuard protects routes behind a valid API key, dispatching a ValidateApiKeyQuery
+ * through the CQRS query bus to perform the actual validation.
  */
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
     /**
-     * @param _commandBus - The command bus used to dispatch the ValidateApiKeyCommand.
+     * @param _queryBus - The query bus used to dispatch the ValidateApiKeyQuery.
      */
-    constructor(private readonly _commandBus: CommandBus) {}
+    constructor(private readonly _queryBus: QueryBus) {}
 
     /**
      * @inheritDoc
@@ -27,7 +27,7 @@ export class ApiKeyGuard implements CanActivate {
 
         const isValid =
             typeof apiKey === 'string' &&
-            (await this._commandBus.execute<ValidateApiKeyCommand, boolean>(new ValidateApiKeyCommand(apiKey)));
+            (await this._queryBus.execute<ValidateApiKeyQuery, boolean>(new ValidateApiKeyQuery(apiKey)));
 
         if (!isValid) {
             throw new Exception(AuthErrorMessages.invalidApiKey(), HttpStatus.UNAUTHORIZED);

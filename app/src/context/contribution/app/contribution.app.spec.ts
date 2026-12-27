@@ -1,6 +1,6 @@
 import { HttpStatus } from '@nestjs/common';
 import type { LockRepository } from '@shared/domain/port/lock.repository';
-import { aContribution, aUser } from '@test/support/builders';
+import { aContribution, aUserSummary } from '@test/support/builders';
 import { exceptionOf, fakeBus, mockOf } from '@test/support/unit';
 import type { FakeBus, Mocked } from '@test/support/unit';
 import { GetClientsByIdsQuery } from '../../client/app/query/get-clients-by-ids.query';
@@ -11,7 +11,7 @@ import { GetActiveNatilleraSummaryQuery } from '../../natillera/app/query/get-ac
 import { GetNatilleraClientIdsQuery } from '../../natillera/app/query/get-natillera-client-ids.query';
 import { GetNatilleraSummaryQuery } from '../../natillera/app/query/get-natillera-summary.query';
 import type { NatilleraSummary } from '../../natillera/app/query/get-natillera-summary.query';
-import { GetUserByIdQuery } from '../../user/app/query/get-user-by-id.query';
+import { GetUserSummaryQuery } from '../../user/app/query/get-user-summary.query';
 import type { Contribution } from '../domain/contribution';
 import type { ContributionRepository } from '../domain/port/contribution.repository';
 import { ContributionApp } from './contribution.app';
@@ -45,7 +45,7 @@ describe('ContributionApp', () => {
             .on(GetClientsByIdsQuery, (query) => [ANA, BETO].filter((client) => query.ids.includes(client.id)))
             .on(GetNatilleraSummaryQuery, () => SUMMARY)
             .on(GetActiveNatilleraSummaryQuery, () => SUMMARY)
-            .on(GetUserByIdQuery, () => aUser({ clientId: 'client-1' }))
+            .on(GetUserSummaryQuery, () => aUserSummary({ clientId: 'client-1' }))
             .on(EnsureNatilleraAcceptsContributionQuery, () => undefined);
         lock = mockOf<LockRepository>('runExclusive');
         lock.runExclusive.mockImplementation((_key: string, work: () => Promise<unknown>) => work());
@@ -118,12 +118,16 @@ describe('ContributionApp', () => {
         });
 
         it.each<[string, (bus: FakeBus) => void, string]>([
-            ['the user is not linked to a client', (b) => b.on(GetUserByIdQuery, () => aUser()), 'USER_WITHOUT_CLIENT'],
-            ['the user does not exist', (b) => b.on(GetUserByIdQuery, () => null), 'USER_WITHOUT_CLIENT'],
+            [
+                'the user is not linked to a client',
+                (b) => b.on(GetUserSummaryQuery, () => aUserSummary()),
+                'USER_WITHOUT_CLIENT',
+            ],
+            ['the user does not exist', (b) => b.on(GetUserSummaryQuery, () => null), 'USER_WITHOUT_CLIENT'],
             ['no natillera is active', (b) => b.on(GetActiveNatilleraSummaryQuery, () => null), 'NO_ACTIVE_NATILLERA'],
             [
                 'the client does not take part in it',
-                (b) => b.on(GetUserByIdQuery, () => aUser({ clientId: 'client-9' })),
+                (b) => b.on(GetUserSummaryQuery, () => aUserSummary({ clientId: 'client-9' })),
                 'CLIENT_NOT_IN_NATILLERA',
             ],
         ])('fails when %s', async (_case, arrange, code) => {
