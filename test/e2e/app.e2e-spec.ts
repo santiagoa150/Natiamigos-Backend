@@ -22,6 +22,8 @@ describe('API (e2e)', () => {
                 '/api/modules',
                 '/api/natilleras',
                 '/api/clients',
+                '/api/clients/{clientId}/user',
+                '/api/users/unlinked',
                 '/api/natilleras/{natilleraId}/contributions',
                 '/api/me/contributions',
             ]),

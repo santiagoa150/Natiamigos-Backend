@@ -4,18 +4,12 @@ import { Brackets, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { Exception } from '@shared/domain/error/exception';
 import { IdValueObject } from '@shared/domain/value-object/id.value-object';
 import { SharedErrorMessages } from '@shared/domain/error/shared-error.constant';
+import { escapeLike } from '@shared/infra/adapter/postgres/escape-like';
 import type { Page } from '@shared/domain/pagination/pagination';
 import { Client } from '../../../domain/client';
 import { ClientRepository, ClientSearch } from '../../../domain/port/client.repository';
 import { ClientRecordMapper } from './client-record.mapper';
 import { ClientRecord } from './client.entity';
-
-/**
- * Escapes the LIKE wildcards of a text, so it is matched literally.
- */
-function escapeLike(text: string): string {
-    return text.replace(/[\\%_]/g, '\\$&');
-}
 
 /**
  * Orders the clients as people read names: ignoring case and accents ("ana" before "Zoe", "Álvaro" near "Alba").

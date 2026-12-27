@@ -4,6 +4,8 @@ import { aClient } from '@test/support/builders';
 import { exceptionOf, fakeBus } from '@test/support/unit';
 import type { AuthenticatedRequest } from '../../../../auth/infra/adapter/nestjs/jwt-auth.guard';
 import { UserHasSystemModuleQuery } from '../../../../system-module/app/query/user-has-system-module.query';
+import { GetLinkedUsersQuery } from '../../../../user/app/query/get-linked-users.query';
+import type { LinkedUser } from '../../../../user/app/query/get-linked-users.query';
 import { RegisterClientCommand } from '../../../app/command/register-client.command';
 import { UpdateClientCommand } from '../../../app/command/update-client.command';
 import { GetClientQuery } from '../../../app/query/get-client.query';
@@ -12,7 +14,10 @@ import { ClientController } from './client.controller';
 
 describe('ClientController', () => {
     const client = aClient();
-    const response = { id: 'client-1', name: 'Ana Pérez', phone: '3001234567' };
+    const response = { id: 'client-1', name: 'Ana Pérez', phone: '3001234567', user: null };
+    const linkedUser: LinkedUser = { id: 'user-1', name: 'Ana', email: 'ana@natiamigos.test', clientId: 'client-1' };
+    const withUser = { ...response, user: { id: 'user-1', name: 'Ana', email: 'ana@natiamigos.test' } };
+    let linkedUsers: LinkedUser[];
     const request = { user: { sub: 'user-1', email: 'ana@natiamigos.test' } } as AuthenticatedRequest;
     let hasNatilleraModule: boolean;
     const commands = fakeBus<CommandBus>()
@@ -21,11 +26,13 @@ describe('ClientController', () => {
     const queries = fakeBus()
         .on(GetClientsQuery, () => ({ items: [client], total: 1, page: 1, pageSize: 20 }))
         .on(GetClientQuery, () => client)
-        .on(UserHasSystemModuleQuery, () => hasNatilleraModule);
+        .on(UserHasSystemModuleQuery, () => hasNatilleraModule)
+        .on(GetLinkedUsersQuery, () => linkedUsers);
     const controller = new ClientController(commands, queries);
 
     beforeEach(() => {
         hasNatilleraModule = true;
+        linkedUsers = [];
         commands.execute.mockClear();
         queries.execute.mockClear();
     });
@@ -42,8 +49,22 @@ describe('ClientController', () => {
         );
     });
 
-    it('gives a client', async () => {
+    it('gives each client of a page with its linked user, asking for none on an empty page', async () => {
+        linkedUsers = [linkedUser];
+        expect((await controller.search({})).items).toEqual([withUser]);
+        expect(queries.sent(GetLinkedUsersQuery)[0]).toEqual(new GetLinkedUsersQuery(['client-1']));
+
+        queries.on(GetClientsQuery, () => ({ items: [], total: 0, page: 1, pageSize: 20 }));
+        queries.execute.mockClear();
+        expect((await controller.search({})).items).toEqual([]);
+        expect(queries.sent(GetLinkedUsersQuery)).toHaveLength(0);
+        queries.on(GetClientsQuery, () => ({ items: [client], total: 1, page: 1, pageSize: 20 }));
+    });
+
+    it('gives a client, with its linked user if it has one', async () => {
         expect(await controller.getById('client-1')).toEqual(response);
+        linkedUsers = [linkedUser];
+        expect(await controller.getById('client-1')).toEqual(withUser);
     });
 
     it('registers a client without joining the natillera unless asked', async () => {

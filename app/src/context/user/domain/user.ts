@@ -27,7 +27,7 @@ export class User {
         private readonly _password: PasswordValueObject,
         private readonly _status: UserStatusValueObject,
         private readonly _role: StringValueObject,
-        private readonly _clientId: IdValueObject | null = null,
+        private _clientId: IdValueObject | null = null,
     ) {}
 
     /**
@@ -93,5 +93,14 @@ export class User {
 
     get clientId(): IdValueObject | null {
         return this._clientId;
+    }
+
+    /**
+     * Links the user to the client it is. Whether the user or the client is already linked is checked by the use case,
+     * which also knows whether the client exists.
+     * @param clientId - The identifier of the client.
+     */
+    public linkTo(clientId: string): void {
+        this._clientId = new IdValueObject(clientId);
     }
 }

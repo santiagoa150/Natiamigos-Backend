@@ -67,10 +67,13 @@ describe('Modules and permissions (e2e)', () => {
         ['GET', '/api/natilleras/any/contributions'],
         ['GET', '/api/natilleras/any/contributions/any'],
         ['PUT', '/api/natilleras/any/contributions/any/1'],
+        ['GET', '/api/users/unlinked'],
+        ['PUT', '/api/clients/any/user'],
+        ['DELETE', '/api/clients/any/user'],
     ])('forbids CLIENT to %s %s', async (method, path) => {
         const response = await app
             .http()
-            [method.toLowerCase() as 'get' | 'post' | 'put'](path)
+            [method.toLowerCase() as 'get' | 'post' | 'put' | 'delete'](path)
             .auth(client.token, { type: 'bearer' })
             .send({});
 

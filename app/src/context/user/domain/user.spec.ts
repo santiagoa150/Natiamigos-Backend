@@ -44,6 +44,14 @@ describe('User', () => {
         },
     );
 
+    it('links a user to a client', () => {
+        const user = User.register('Ana', 'ana@natiamigos.test', 'hash', 'CLIENT');
+
+        user.linkTo('client-1');
+
+        expect(user.clientId?.toString()).toBe('client-1');
+    });
+
     it('accepts a strong password', () => {
         expect(() => PasswordValueObject.validate('Str0ng-pass')).not.toThrow();
     });

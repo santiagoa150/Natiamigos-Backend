@@ -6,6 +6,8 @@ import type { Page } from '@shared/domain/pagination/pagination';
 import { JwtAuthGuard } from '../../../../auth/infra/adapter/nestjs/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../../../../auth/infra/adapter/nestjs/jwt-auth.guard';
 import { UserHasSystemModuleQuery } from '../../../../system-module/app/query/user-has-system-module.query';
+import { GetLinkedUsersQuery } from '../../../../user/app/query/get-linked-users.query';
+import type { LinkedUser } from '../../../../user/app/query/get-linked-users.query';
 import { SystemModuleErrorMessages } from '../../../../system-module/domain/error/system-module-error.constant';
 import {
     RequireSystemModule,
@@ -30,7 +32,8 @@ import { ApiUpdateClient } from './swagger/update-client.swagger';
 /**
  * ClientController exposes the HTTP endpoints for the Client context. Every endpoint requires an access token whose
  * user has a role that grants the CLIENTS or the NATILLERA module; adding a client to the active natillera also needs
- * the NATILLERA module. A single client can also be read with the CONSOLIDATED module.
+ * the NATILLERA module. A single client can also be read with the CONSOLIDATED module. The clients are given with the
+ * user linked to each, which the user context knows.
  */
 @ApiTags('Clients')
 @Controller('clients')
@@ -60,7 +63,8 @@ export class ClientController {
                 natilleraId: request.natilleraId,
             }),
         );
-        return ClientPageResponse.fromDomain(page);
+        const users = await this.linkedUsers(page.items);
+        return ClientPageResponse.fromDomain(page, users);
     }
 
     /**
@@ -73,7 +77,7 @@ export class ClientController {
     @ApiGetClient()
     public async getById(@Param('id') id: string): Promise<ClientResponse> {
         const client = await this._queryBus.execute<GetClientQuery, Client>(new GetClientQuery(id));
-        return ClientResponse.fromDomain(client);
+        return this.withUser(client);
     }
 
     /**
@@ -107,7 +111,23 @@ export class ClientController {
         const client = await this._commandBus.execute<UpdateClientCommand, Client>(
             new UpdateClientCommand(id, request.name, request.phone),
         );
-        return ClientResponse.fromDomain(client);
+        return this.withUser(client);
+    }
+
+    /** The response of a client, with the user linked to it. */
+    private async withUser(client: Client): Promise<ClientResponse> {
+        const [user] = await this.linkedUsers([client]);
+        return ClientResponse.fromDomain(client, user ?? null);
+    }
+
+    /** The users linked to some clients, asked to the user context. */
+    private async linkedUsers(clients: readonly Client[]): Promise<LinkedUser[]> {
+        if (clients.length === 0) {
+            return [];
+        }
+        return this._queryBus.execute<GetLinkedUsersQuery, LinkedUser[]>(
+            new GetLinkedUsersQuery(clients.map((client) => client.id.toString())),
+        );
     }
 
     /**

@@ -1,9 +1,11 @@
 import { HttpStatus } from '@nestjs/common';
 import type { CryptoRepository } from '@shared/domain/port/crypto.repository';
 import { Exception } from '@shared/domain/error/exception';
+import type { IdValueObject } from '@shared/domain/value-object/id.value-object';
 import { aUser } from '@test/support/builders';
 import { exceptionOf, fakeBus, mockOf } from '@test/support/unit';
 import type { FakeBus, Mocked } from '@test/support/unit';
+import { GetExistingClientIdsQuery } from '../../client/app/query/get-existing-client-ids.query';
 import { EnsureRoleExistsQuery } from '../../role/app/query/ensure-role-exists.query';
 import type { UserRepository } from '../domain/port/user.repository';
 import { UserApp } from './user.app';
@@ -13,6 +15,14 @@ import { VerifyUserCredentialsQueryHandler } from './query/verify-user-credentia
 import { VerifyUserCredentialsQuery } from './query/verify-user-credentials.query';
 import { RegisterUserCommandHandler } from './command/register-user.command-handler';
 import { RegisterUserCommand } from './command/register-user.command';
+import { LinkUserToClientCommandHandler } from './command/link-user-to-client.command-handler';
+import { LinkUserToClientCommand } from './command/link-user-to-client.command';
+import { UnlinkUserFromClientCommandHandler } from './command/unlink-user-from-client.command-handler';
+import { UnlinkUserFromClientCommand } from './command/unlink-user-from-client.command';
+import { GetLinkedUsersQueryHandler } from './query/get-linked-users.query-handler';
+import { GetLinkedUsersQuery } from './query/get-linked-users.query';
+import { GetUnlinkedUsersQueryHandler } from './query/get-unlinked-users.query-handler';
+import { GetUnlinkedUsersQuery } from './query/get-unlinked-users.query';
 
 describe('UserApp', () => {
     let repository: Mocked<UserRepository>;
@@ -21,15 +31,26 @@ describe('UserApp', () => {
     let app: UserApp;
 
     beforeEach(() => {
-        repository = mockOf<UserRepository>('create', 'getById', 'getByEmail');
+        repository = mockOf<UserRepository>(
+            'create',
+            'getById',
+            'getByEmail',
+            'getByClientId',
+            'getByClientIds',
+            'searchUnlinked',
+            'linkClient',
+            'unlinkClient',
+        );
         repository.getByEmail.mockResolvedValue(null);
         crypto = mockOf<CryptoRepository>('hash', 'compare');
         crypto.hash.mockResolvedValue('hashed');
-        bus = fakeBus().on(EnsureRoleExistsQuery, (query) => {
-            if (query.name === 'SUPERUSER') {
-                throw new Exception('unknown role', HttpStatus.BAD_REQUEST);
-            }
-        });
+        bus = fakeBus()
+            .on(EnsureRoleExistsQuery, (query) => {
+                if (query.name === 'SUPERUSER') {
+                    throw new Exception('unknown role', HttpStatus.BAD_REQUEST);
+                }
+            })
+            .on(GetExistingClientIdsQuery, (query) => query.ids.filter((id) => id.startsWith('client-')));
         app = new UserApp(repository, crypto, bus as never);
     });
 
@@ -97,8 +118,139 @@ describe('UserApp', () => {
         });
     });
 
+    it('gives the users linked to some clients, and asks nothing for no clients', async () => {
+        repository.getByClientIds.mockResolvedValue([aUser({ clientId: 'client-1' }), aUser({ id: 'user-2' })]);
+
+        await expect(app.getLinkedUsers(['client-1', 'client-2'])).resolves.toEqual([
+            { id: 'user-1', name: 'Ana Pérez', email: 'ana@natiamigos.test', clientId: 'client-1' },
+        ]);
+        expect(repository.getByClientIds).toHaveBeenCalledWith(['client-1', 'client-2']);
+
+        await expect(app.getLinkedUsers([])).resolves.toEqual([]);
+        expect(repository.getByClientIds).toHaveBeenCalledTimes(1);
+    });
+
+    describe('searchUnlinked', () => {
+        it('looks for the first unlinked users with the trimmed text, or every one when blank', async () => {
+            repository.searchUnlinked.mockResolvedValue([aUser()]);
+
+            await expect(app.searchUnlinked('  ana ')).resolves.toEqual([aUser()]);
+            await app.searchUnlinked('   ');
+            await app.searchUnlinked();
+
+            expect(repository.searchUnlinked.mock.calls).toEqual([
+                ['ana', 10],
+                [null, 10],
+                [null, 10],
+            ]);
+        });
+
+        it('rejects a search text that is too long', async () => {
+            expect((await exceptionOf(() => app.searchUnlinked('a'.repeat(101)))).getStatus()).toBe(
+                HttpStatus.BAD_REQUEST,
+            );
+            expect(repository.searchUnlinked).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('linkToClient', () => {
+        beforeEach(() => {
+            repository.getById.mockResolvedValue(aUser());
+            repository.getByClientId.mockResolvedValue(null);
+            repository.linkClient.mockResolvedValue(true);
+        });
+
+        it('links an unlinked user to a client without user', async () => {
+            const user = await app.linkToClient('client-1', 'user-1', 'admin-1');
+
+            expect(bus.sent(GetExistingClientIdsQuery)[0].ids).toEqual(['client-1']);
+            expect(user.clientId?.toString()).toBe('client-1');
+            expect(repository.linkClient).toHaveBeenCalledWith(user);
+        });
+
+        it('changes nothing when they are already linked', async () => {
+            repository.getById.mockResolvedValue(aUser({ clientId: 'client-1' }));
+
+            expect((await app.linkToClient('client-1', 'user-1', 'admin-1')).clientId?.toString()).toBe('client-1');
+            expect(repository.linkClient).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['client', 'missing-1', 'user-1'],
+            ['user', 'client-1', 'user-9'],
+        ])('rejects an unknown %s', async (_case, clientId, userId) => {
+            repository.getById.mockImplementation((id: IdValueObject) =>
+                Promise.resolve(id.toString() === 'user-1' ? aUser() : null),
+            );
+
+            expect((await exceptionOf(() => app.linkToClient(clientId, userId, 'admin-1'))).getStatus()).toBe(
+                HttpStatus.NOT_FOUND,
+            );
+            expect(repository.linkClient).not.toHaveBeenCalled();
+        });
+
+        it('rejects a user linked to another client', async () => {
+            repository.getById.mockResolvedValue(aUser({ clientId: 'client-2' }));
+
+            const error = await exceptionOf(() => app.linkToClient('client-1', 'user-1', 'admin-1'));
+
+            expect([error.getStatus(), error.code]).toEqual([HttpStatus.CONFLICT, 'USER_ALREADY_LINKED']);
+            expect(repository.linkClient).not.toHaveBeenCalled();
+        });
+
+        it('rejects a client linked to another user', async () => {
+            repository.getByClientId.mockResolvedValue(aUser({ id: 'user-2', clientId: 'client-1' }));
+
+            const error = await exceptionOf(() => app.linkToClient('client-1', 'user-1', 'admin-1'));
+
+            expect([error.getStatus(), error.code]).toEqual([HttpStatus.CONFLICT, 'CLIENT_ALREADY_LINKED']);
+            expect(repository.linkClient).not.toHaveBeenCalled();
+        });
+
+        it.each<[string, ReturnType<typeof aUser> | null, string]>([
+            ['the user was linked to another client', aUser({ clientId: 'client-2' }), 'USER_ALREADY_LINKED'],
+            ['the client was linked to another user', aUser(), 'CLIENT_ALREADY_LINKED'],
+            ['the user was deleted', null, 'CLIENT_ALREADY_LINKED'],
+        ])('tells why the link was not saved when, meanwhile, %s', async (_case, current, code) => {
+            repository.getById.mockResolvedValueOnce(aUser()).mockResolvedValueOnce(current);
+            repository.linkClient.mockResolvedValue(false);
+
+            const error = await exceptionOf(() => app.linkToClient('client-1', 'user-1', 'admin-1'));
+
+            expect([error.getStatus(), error.code]).toEqual([HttpStatus.CONFLICT, code]);
+        });
+    });
+
+    describe('unlinkFromClient', () => {
+        it.each([true, false])('unlinks a client from its user (it had one: %s)', async (hadUser) => {
+            repository.unlinkClient.mockResolvedValue(hadUser);
+
+            await app.unlinkFromClient('client-1', 'admin-1');
+
+            expect((repository.unlinkClient.mock.calls[0] as [IdValueObject])[0].toString()).toBe('client-1');
+        });
+
+        it('rejects an unknown client', async () => {
+            expect((await exceptionOf(() => app.unlinkFromClient('missing-1', 'admin-1'))).getStatus()).toBe(
+                HttpStatus.NOT_FOUND,
+            );
+            expect(repository.unlinkClient).not.toHaveBeenCalled();
+        });
+    });
+
     it('has handlers that delegate to it', async () => {
-        const userApp = mockOf<UserApp>('register', 'getSummary', 'verifyCredentials');
+        const userApp = mockOf<UserApp>(
+            'register',
+            'getSummary',
+            'verifyCredentials',
+            'linkToClient',
+            'unlinkFromClient',
+            'getLinkedUsers',
+            'searchUnlinked',
+        );
+        userApp.linkToClient.mockResolvedValue('linked');
+        userApp.getLinkedUsers.mockResolvedValue('linked users');
+        userApp.searchUnlinked.mockResolvedValue('unlinked users');
         userApp.register.mockResolvedValue('registered');
         userApp.getSummary.mockResolvedValue('summary');
         userApp.verifyCredentials.mockResolvedValue('verified');
@@ -115,5 +267,20 @@ describe('UserApp', () => {
         ).resolves.toBe('verified');
         expect(userApp.register).toHaveBeenCalledWith('Ana', 'a@b.co', 'p', 'OWNER');
         expect(userApp.verifyCredentials).toHaveBeenCalledWith('a@b.co', 'p');
+
+        await expect(
+            new LinkUserToClientCommandHandler(asApp).execute(new LinkUserToClientCommand('client-1', 'user-1', 'a-1')),
+        ).resolves.toBe('linked');
+        await new UnlinkUserFromClientCommandHandler(asApp).execute(new UnlinkUserFromClientCommand('client-1', 'a-1'));
+        await expect(
+            new GetLinkedUsersQueryHandler(asApp).execute(new GetLinkedUsersQuery(['client-1'])),
+        ).resolves.toBe('linked users');
+        await expect(new GetUnlinkedUsersQueryHandler(asApp).execute(new GetUnlinkedUsersQuery('ana'))).resolves.toBe(
+            'unlinked users',
+        );
+        expect(userApp.linkToClient).toHaveBeenCalledWith('client-1', 'user-1', 'a-1');
+        expect(userApp.unlinkFromClient).toHaveBeenCalledWith('client-1', 'a-1');
+        expect(userApp.getLinkedUsers).toHaveBeenCalledWith(['client-1']);
+        expect(userApp.searchUnlinked).toHaveBeenCalledWith('ana');
     });
 });

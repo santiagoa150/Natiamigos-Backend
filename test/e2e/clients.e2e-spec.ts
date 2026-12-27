@@ -5,6 +5,7 @@ interface ClientBody {
     id: string;
     name: string;
     phone: string | null;
+    user: { id: string; name: string; email: string } | null;
 }
 
 interface PageBody {
@@ -40,7 +41,12 @@ describe('Clients (e2e)', () => {
         const created = await post({ name: '  José   Gómez ', phone: '(300) 123-4567' }).expect(201);
         const client = created.body as ClientBody;
 
-        expect(client).toEqual({ id: expect.any(String) as string, name: 'José Gómez', phone: '3001234567' });
+        expect(client).toEqual({
+            id: expect.any(String) as string,
+            name: 'José Gómez',
+            phone: '3001234567',
+            user: null,
+        });
         await get(`/api/clients/${client.id}`).expect(200, client);
         await get('/api/clients/missing').expect(404);
     });
@@ -65,6 +71,7 @@ describe('Clients (e2e)', () => {
                 id,
                 name: 'José María',
                 phone: null,
+                user: null,
             });
         await app
             .http()
