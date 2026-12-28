@@ -31,7 +31,13 @@ describe('Modules and permissions (e2e)', () => {
         for (const user of [admin, owner]) {
             const modules = await modulesOf(user);
 
-            expect(modules.map(({ name }) => name)).toEqual(['NATILLERA', 'CLIENTS', 'CONSOLIDATED', 'SAVINGS']);
+            expect(modules.map(({ name }) => name)).toEqual([
+                'NATILLERA',
+                'CLIENTS',
+                'CONSOLIDATED',
+                'RAFFLES',
+                'SAVINGS',
+            ]);
             expect(modules.filter(({ isDefault }) => isDefault).map(({ name }) => name)).toEqual(['NATILLERA']);
         }
     });
@@ -70,6 +76,11 @@ describe('Modules and permissions (e2e)', () => {
         ['GET', '/api/users/unlinked'],
         ['PUT', '/api/clients/any/user'],
         ['DELETE', '/api/clients/any/user'],
+        ['GET', '/api/natilleras/any/raffles'],
+        ['POST', '/api/natilleras/any/raffles'],
+        ['GET', '/api/natilleras/any/raffles/any'],
+        ['POST', '/api/natilleras/any/raffles/any/close-selection'],
+        ['POST', '/api/natilleras/any/raffles/any/finish'],
     ])('forbids CLIENT to %s %s', async (method, path) => {
         const response = await app
             .http()

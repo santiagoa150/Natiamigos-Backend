@@ -8,6 +8,8 @@ import { NatilleraYearValueObject } from './value-object/natillera-year.value-ob
 import { PercentageValueObject } from './value-object/percentage.value-object';
 import { MoneyValueObject } from './value-object/money.value-object';
 import { PenaltyFreeDaysValueObject } from './value-object/penalty-free-days.value-object';
+import { TicketBookCountValueObject } from './value-object/ticket-book-count.value-object';
+import { TicketPriceValueObject } from './value-object/ticket-price.value-object';
 
 /**
  * NatilleraTerms are the rules a natillera is run by during its year.
@@ -25,6 +27,10 @@ export interface NatilleraTerms {
     readonly loanInterestPercentage: number;
     /** The most clients the natillera can have. */
     readonly clientLimit: number;
+    /** How many ticket books (talonarios) of 100 tickets each are sold in every raffle. */
+    readonly ticketBooksPerRaffle: number;
+    /** The price of each raffle ticket (boleta), in Colombian pesos. */
+    readonly ticketPrice: number;
 }
 
 /**
@@ -44,6 +50,8 @@ export class Natillera {
      * @param _latePenaltyPerWeek - The fine charged for each week a contribution is late.
      * @param _loanInterestPercentage - The interest charged on loans, as a monthly percentage.
      * @param _clientLimit - The most clients the natillera can have.
+     * @param _ticketBooksPerRaffle - How many ticket books are sold in every raffle.
+     * @param _ticketPrice - The price of each raffle ticket.
      * @param _clientIds - The identifiers of the clients that take part in the natillera.
      */
     constructor(
@@ -56,6 +64,8 @@ export class Natillera {
         private readonly _latePenaltyPerWeek: MoneyValueObject,
         private readonly _loanInterestPercentage: PercentageValueObject,
         private readonly _clientLimit: ClientLimitValueObject,
+        private readonly _ticketBooksPerRaffle: TicketBookCountValueObject,
+        private readonly _ticketPrice: TicketPriceValueObject,
         private _clientIds: readonly IdValueObject[],
     ) {}
 
@@ -125,6 +135,8 @@ export class Natillera {
             MoneyValueObject.create(terms.latePenaltyPerWeek, 'late penalty per week'),
             PercentageValueObject.create(terms.loanInterestPercentage, 'loan interest percentage'),
             ClientLimitValueObject.create(terms.clientLimit),
+            TicketBookCountValueObject.create(terms.ticketBooksPerRaffle),
+            TicketPriceValueObject.create(terms.ticketPrice),
             clientIds.map((clientId) => new IdValueObject(clientId)),
         );
     }
@@ -262,6 +274,14 @@ export class Natillera {
 
     get clientLimit(): ClientLimitValueObject {
         return this._clientLimit;
+    }
+
+    get ticketBooksPerRaffle(): TicketBookCountValueObject {
+        return this._ticketBooksPerRaffle;
+    }
+
+    get ticketPrice(): TicketPriceValueObject {
+        return this._ticketPrice;
     }
 
     get clientIds(): readonly IdValueObject[] {

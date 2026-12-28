@@ -23,6 +23,8 @@ const SUMMARY: NatilleraSummary = {
     year: 2026,
     status: 'ACTIVE',
     minimumMonthlyContribution: 50_000,
+    ticketBooksPerRaffle: 9,
+    ticketPrice: 20_000,
     clientIds: ['client-1', 'client-2'],
 };
 

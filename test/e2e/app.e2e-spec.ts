@@ -25,6 +25,10 @@ describe('API (e2e)', () => {
                 '/api/clients/{clientId}/user',
                 '/api/users/unlinked',
                 '/api/natilleras/{natilleraId}/contributions',
+                '/api/natilleras/{natilleraId}/raffles',
+                '/api/natilleras/{natilleraId}/raffles/{raffleId}',
+                '/api/natilleras/{natilleraId}/raffles/{raffleId}/close-selection',
+                '/api/natilleras/{natilleraId}/raffles/{raffleId}/finish',
                 '/api/me/contributions',
             ]),
         );

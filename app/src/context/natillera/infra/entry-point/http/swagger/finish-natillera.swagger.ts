@@ -11,7 +11,7 @@ import {
 } from '@nestjs/swagger';
 import { ExceptionResponse } from '@shared/infra/adapter/nestjs/exception.response';
 import { SharedErrorMessages } from '@shared/domain/error/shared-error.constant';
-import { NatilleraErrorMessages } from '../../../../domain/error/natillera-error.constant';
+import { NatilleraErrorCodes, NatilleraErrorMessages } from '../../../../domain/error/natillera-error.constant';
 import { NatilleraResponse } from '../response/natillera.response';
 import { ApiNatilleraAccess } from './natillera-access.swagger';
 
@@ -44,8 +44,33 @@ export function ApiFinishNatillera(): MethodDecorator {
             schema: errorSchema(HttpStatus.NOT_FOUND, NatilleraErrorMessages.notFound(2026)),
         }),
         ApiConflictResponse({
-            description: 'The natillera is already finished.',
-            schema: errorSchema(HttpStatus.CONFLICT, NatilleraErrorMessages.alreadyFinished(2026)),
+            description:
+                'The natillera is already finished, or one of its raffles is not finished yet (code ' +
+                `${NatilleraErrorCodes.raffleInProgress}).`,
+            content: {
+                'application/json': {
+                    schema: errorSchema(HttpStatus.CONFLICT, NatilleraErrorMessages.alreadyFinished(2026)),
+                    examples: {
+                        alreadyFinished: {
+                            summary: 'Already finished',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.CONFLICT,
+                                message: NatilleraErrorMessages.alreadyFinished(2026),
+                            },
+                        },
+                        raffleInProgress: {
+                            summary: 'A raffle is not finished',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.CONFLICT,
+                                message: NatilleraErrorMessages.raffleInProgress(2026),
+                                code: NatilleraErrorCodes.raffleInProgress,
+                            },
+                        },
+                    },
+                },
+            },
         }),
         ApiInternalServerErrorResponse({
             description: 'An unexpected error occurred while processing the request.',

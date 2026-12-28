@@ -13,6 +13,8 @@ import { ExceptionResponse } from '@shared/infra/adapter/nestjs/exception.respon
 import { SharedErrorMessages } from '@shared/domain/error/shared-error.constant';
 import { NatilleraErrorMessages } from '../../../../domain/error/natillera-error.constant';
 import { NatilleraStatus } from '../../../../domain/value-object/natillera-status.value-object';
+import { MAX_TICKET_BOOKS } from '../../../../domain/value-object/ticket-book-count.value-object';
+import { MAX_TICKET_PRICE } from '../../../../domain/value-object/ticket-price.value-object';
 import { CreateNatilleraRequest } from '../request/create-natillera.request';
 import { NatilleraResponse } from '../response/natillera.response';
 import { ApiNatilleraAccess } from './natillera-access.swagger';
@@ -88,6 +90,22 @@ export function ApiCreateNatillera(): MethodDecorator {
                                 success: false,
                                 statusCode: HttpStatus.BAD_REQUEST,
                                 message: NatilleraErrorMessages.invalidClientLimit(0, 10000),
+                            },
+                        },
+                        invalidTicketBooks: {
+                            summary: 'Invalid ticket books per raffle',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.BAD_REQUEST,
+                                message: NatilleraErrorMessages.invalidTicketBooks(0, MAX_TICKET_BOOKS),
+                            },
+                        },
+                        invalidTicketPrice: {
+                            summary: 'Invalid ticket price',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.BAD_REQUEST,
+                                message: NatilleraErrorMessages.invalidTicketPrice(0, MAX_TICKET_PRICE),
                             },
                         },
                         noClients: {

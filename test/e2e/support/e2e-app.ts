@@ -21,6 +21,8 @@ export const E2E_TERMS = {
     latePenaltyPerWeek: 2_000,
     loanInterestPercentage: 2.5,
     clientLimit: 10,
+    ticketBooksPerRaffle: 9,
+    ticketPrice: 20_000,
 };
 
 /** A user created by the e2e tests, with an access token to call the API as that user. */
@@ -31,7 +33,17 @@ export interface E2eUser {
 }
 
 /** The tables the e2e tests write to. Roles and modules are reference data from the migrations and stay. */
-const TEST_DATA_TABLES = ['auth_sessions', 'contributions', 'natillera_clients', 'natilleras', 'clients', 'users'];
+const TEST_DATA_TABLES = [
+    'auth_sessions',
+    'contributions',
+    'raffle_tickets',
+    'raffle_participants',
+    'raffles',
+    'natillera_clients',
+    'natilleras',
+    'clients',
+    'users',
+];
 
 let userCount = 0;
 

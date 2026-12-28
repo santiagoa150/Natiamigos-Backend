@@ -28,6 +28,8 @@ describe('NatilleraController', () => {
         latePenaltyPerWeek: 2_000,
         loanInterestPercentage: 2.5,
         clientLimit: 3,
+        ticketBooksPerRaffle: 9,
+        ticketPrice: 20_000,
         clientIds: ['client-1', 'client-2'],
     };
 
@@ -43,6 +45,8 @@ describe('NatilleraController', () => {
             latePenaltyPerWeek: 2_000,
             loanInterestPercentage: 2.5,
             clientLimit: 3,
+            ticketBooksPerRaffle: 9,
+            ticketPrice: 20_000,
         };
         const request: CreateNatilleraRequest = { year: 2026, status: 'ACTIVE', clientIds: ['client-1'], ...terms };
 

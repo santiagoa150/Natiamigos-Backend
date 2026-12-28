@@ -10,6 +10,10 @@ export interface NatilleraSummary {
     readonly status: string;
     /** The minimum contribution each member pays every month, in Colombian pesos. */
     readonly minimumMonthlyContribution: number;
+    /** How many ticket books of 100 tickets each are sold in every raffle. */
+    readonly ticketBooksPerRaffle: number;
+    /** The price of each raffle ticket, in Colombian pesos. */
+    readonly ticketPrice: number;
     /** The identifiers of the clients that take part in it. */
     readonly clientIds: readonly string[];
 }

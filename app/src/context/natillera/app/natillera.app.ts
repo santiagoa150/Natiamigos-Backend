@@ -6,6 +6,7 @@ import type { LockRepository } from '@shared/domain/port/lock.repository';
 import { IdValueObject } from '@shared/domain/value-object/id.value-object';
 import { GetExistingClientIdsQuery } from '../../client/app/query/get-existing-client-ids.query';
 import { ClientHasContributionsQuery } from '../../contribution/app/query/client-has-contributions.query';
+import { NatilleraHasOpenRaffleQuery } from '../../raffle/app/query/natillera-has-open-raffle.query';
 import { Natillera } from '../domain/natillera';
 import type { NatilleraTerms } from '../domain/natillera';
 import { NatilleraErrorCodes, NatilleraErrorMessages } from '../domain/error/natillera-error.constant';
@@ -14,6 +15,7 @@ import type { NatilleraRepository } from '../domain/port/natillera.repository';
 import { NatilleraYearValueObject } from '../domain/value-object/natillera-year.value-object';
 import type { NatilleraSummary } from './query/get-natillera-summary.query';
 import { natilleraClientLockKey } from './natillera-client.lock';
+import { natilleraRafflesLockKey } from './natillera-raffles.lock';
 
 /**
  * NatilleraApp orchestrates the natillera use cases.
@@ -24,9 +26,10 @@ export class NatilleraApp {
 
     /**
      * @param _repository - The repository used to persist and query natilleras.
-     * @param _queryBus - The query bus used to ask the client context which clients exist, and the contribution
-     * context whether a client has contributed.
-     * @param _lockRepository - Keeps removing a client from running at the same time as recording its contributions.
+     * @param _queryBus - The query bus used to ask the client context which clients exist, the contribution context
+     * whether a client has contributed, and the raffle context whether a raffle is in progress.
+     * @param _lockRepository - Keeps removing a client from running at the same time as recording its contributions,
+     * and finishing a natillera at the same time as starting one of its raffles.
      */
     constructor(
         @Inject(NATILLERA_REPOSITORY) private readonly _repository: NatilleraRepository,
@@ -79,9 +82,13 @@ export class NatilleraApp {
     }
 
     /**
-     * Finishes the natillera of a year.
+     * Finishes the natillera of a year. The check that none of its raffles is open and the update hold the
+     * natillera-raffles lock, so no raffle starts in between.
      * @param year - The year of the natillera.
      * @returns The finished natillera.
+     * @throws Exception (404) if the natillera does not exist.
+     * @throws Exception (409) if it is already finished, one of its raffles is open (not finished), or a raffle is being
+     * started in it for too long.
      */
     public async finish(year: number): Promise<Natillera> {
         const natillera = await this._repository.getByYear(NatilleraYearValueObject.create(year));
@@ -89,8 +96,22 @@ export class NatilleraApp {
             throw new Exception(NatilleraErrorMessages.notFound(year), HttpStatus.NOT_FOUND);
         }
 
-        natillera.finish();
-        await this._repository.update(natillera);
+        const natilleraId = natillera.id.toString();
+        await this._lockRepository.runExclusive(natilleraRafflesLockKey(natilleraId), async () => {
+            natillera.finish();
+            const raffleOpen = await this._queryBus.execute<NatilleraHasOpenRaffleQuery, boolean>(
+                new NatilleraHasOpenRaffleQuery(natilleraId),
+            );
+            if (raffleOpen) {
+                throw new Exception(
+                    NatilleraErrorMessages.raffleInProgress(year),
+                    HttpStatus.CONFLICT,
+                    undefined,
+                    NatilleraErrorCodes.raffleInProgress,
+                );
+            }
+            await this._repository.update(natillera);
+        });
         this._logger.log(`Natillera of ${year} finished.`);
         return natillera;
     }
@@ -228,6 +249,8 @@ export class NatilleraApp {
             year: natillera.year.toNumber(),
             status: natillera.status.toString(),
             minimumMonthlyContribution: natillera.minimumMonthlyContribution.toNumber(),
+            ticketBooksPerRaffle: natillera.ticketBooksPerRaffle.toNumber(),
+            ticketPrice: natillera.ticketPrice.toNumber(),
             clientIds: natillera.clientIds.map((clientId) => clientId.toString()),
         };
     }

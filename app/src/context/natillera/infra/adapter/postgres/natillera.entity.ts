@@ -41,6 +41,12 @@ export class NatilleraRecord {
     @Column({ name: 'client_limit', type: 'integer' })
     clientLimit!: number;
 
+    @Column({ name: 'ticket_books_per_raffle', type: 'integer' })
+    ticketBooksPerRaffle!: number;
+
+    @Column({ name: 'ticket_price', type: 'integer' })
+    ticketPrice!: number;
+
     @OneToMany(() => NatilleraClientRecord, (natilleraClient) => natilleraClient.natillera)
     clients?: NatilleraClientRecord[];
 }

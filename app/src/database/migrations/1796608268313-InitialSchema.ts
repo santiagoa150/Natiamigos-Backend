@@ -2,11 +2,11 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
  * InitialSchema creates the database schema and inserts the reference data the application depends on:
- * - Modules NATILLERA, CLIENTS, CONSOLIDATED and SAVINGS (enabled): SAVINGS shows the user what the client it is
- *   linked to saved (its contributions).
+ * - Modules NATILLERA, CLIENTS, CONSOLIDATED, RAFFLES and SAVINGS (enabled): RAFFLES shows the raffles (sorteos) of
+ *   the natillera, and SAVINGS shows the user what the client it is linked to saved (its contributions).
  * - Role ADMIN: every module (`all_modules`), including the ones added in the future; in order NATILLERA (by default),
- *   CLIENTS, CONSOLIDATED and SAVINGS.
- * - Role OWNER: NATILLERA (by default), CLIENTS, CONSOLIDATED and SAVINGS.
+ *   CLIENTS, CONSOLIDATED, RAFFLES and SAVINGS.
+ * - Role OWNER: NATILLERA (by default), CLIENTS, CONSOLIDATED, RAFFLES and SAVINGS.
  * - Role CLIENT: only SAVINGS, by default.
  * A role lists its modules in `role_modules`, in display order (`position`), and names the module its users land on
  * (`default_module`). Later changes to the schema or to this data must be done in new migrations.
@@ -74,6 +74,8 @@ export class InitialSchema1796608268313 implements MigrationInterface {
                 "late_penalty_per_week" integer NOT NULL,
                 "loan_interest_percentage" numeric(5, 2) NOT NULL,
                 "client_limit" integer NOT NULL,
+                "ticket_books_per_raffle" integer NOT NULL,
+                "ticket_price" integer NOT NULL,
                 CONSTRAINT "UQ_66ce4396b428520860f166207ec" UNIQUE ("year"),
                 CONSTRAINT "PK_1848c361f363bd7b5cc28b3183e" PRIMARY KEY ("id")
             )
@@ -122,6 +124,70 @@ export class InitialSchema1796608268313 implements MigrationInterface {
             )
         `);
 
+        // The raffles (sorteos) each natillera runs, with how their tickets are split among the clients and who started
+        // them, closed their selection of numbers and finished them, and when. The natillera and the users are
+        // referenced by their identifiers, owned by other contexts, so they have no foreign key.
+        await queryRunner.query(`
+            CREATE TABLE "raffles" (
+                "id" character varying NOT NULL,
+                "natillera_id" character varying NOT NULL,
+                "start_date" date NOT NULL,
+                "draw_date" date NOT NULL,
+                "status" character varying NOT NULL,
+                "ticket_books" integer NOT NULL,
+                "ticket_price" integer NOT NULL,
+                "tickets_per_client" integer NOT NULL,
+                "homogeneous" boolean NOT NULL,
+                "profit" integer,
+                "created_at" TIMESTAMP WITH TIME ZONE NOT NULL,
+                "created_by" character varying NOT NULL,
+                "selection_closed_at" TIMESTAMP WITH TIME ZONE,
+                "selection_closed_by" character varying,
+                "finished_at" TIMESTAMP WITH TIME ZONE,
+                "finished_by" character varying,
+                CONSTRAINT "PK_raffles" PRIMARY KEY ("id")
+            )
+        `);
+        await queryRunner.query(`
+            CREATE INDEX "IDX_raffles_natillera_id" ON "raffles" ("natillera_id")
+        `);
+        // Only one raffle can be open at a time: selecting numbers or in progress.
+        await queryRunner.query(`
+            CREATE UNIQUE INDEX "IDX_raffles_single_open" ON "raffles" ("status")
+            WHERE "status" IN ('SELECTING_NUMBERS', 'IN_PROGRESS')
+        `);
+        // The clients that take part in each raffle, taken from its natillera when it starts, and the tickets each one
+        // sells. The client is owned by the client context, so it has no foreign key.
+        await queryRunner.query(`
+            CREATE TABLE "raffle_participants" (
+                "raffle_id" character varying NOT NULL,
+                "client_id" character varying NOT NULL,
+                "tickets" integer NOT NULL,
+                CONSTRAINT "PK_raffle_participants" PRIMARY KEY ("raffle_id", "client_id"),
+                CONSTRAINT "FK_raffle_participants_raffle_id" FOREIGN KEY ("raffle_id") REFERENCES "raffles"("id")
+                    ON DELETE CASCADE ON UPDATE NO ACTION
+            )
+        `);
+
+        // The tickets of each raffle whose number is assigned to one of its clients: a ticket book, from 1, and a
+        // number of that book, from 0 to 99, so each ticket is assigned once. They go away with their participant.
+        await queryRunner.query(`
+            CREATE TABLE "raffle_tickets" (
+                "raffle_id" character varying NOT NULL,
+                "book" integer NOT NULL,
+                "number" integer NOT NULL,
+                "client_id" character varying NOT NULL,
+                CONSTRAINT "CHK_raffle_tickets_number" CHECK ("number" BETWEEN 0 AND 99),
+                CONSTRAINT "CHK_raffle_tickets_book" CHECK ("book" >= 1),
+                CONSTRAINT "PK_raffle_tickets" PRIMARY KEY ("raffle_id", "book", "number"),
+                CONSTRAINT "FK_raffle_tickets_participant" FOREIGN KEY ("raffle_id", "client_id")
+                    REFERENCES "raffle_participants"("raffle_id", "client_id") ON DELETE CASCADE ON UPDATE NO ACTION
+            )
+        `);
+        await queryRunner.query(
+            'CREATE INDEX "IDX_raffle_tickets_participant" ON "raffle_tickets" ("raffle_id", "client_id")',
+        );
+
         // The sessions of the users, from the login until they expire or are revoked. Only the hashes of the refresh
         // tokens are kept: the current one and the one it replaced last. The user is owned by the user context, so it
         // has no foreign key.
@@ -152,6 +218,7 @@ export class InitialSchema1796608268313 implements MigrationInterface {
                 (gen_random_uuid()::varchar, 'NATILLERA', 'piggy-bank', true),
                 (gen_random_uuid()::varchar, 'CLIENTS', 'users', true),
                 (gen_random_uuid()::varchar, 'CONSOLIDATED', 'sheet', true),
+                (gen_random_uuid()::varchar, 'RAFFLES', 'ticket', true),
                 (gen_random_uuid()::varchar, 'SAVINGS', 'wallet', true)
             ON CONFLICT ("name") DO NOTHING
         `);
@@ -171,11 +238,13 @@ export class InitialSchema1796608268313 implements MigrationInterface {
                     ('ADMIN', 'NATILLERA', 1),
                     ('ADMIN', 'CLIENTS', 2),
                     ('ADMIN', 'CONSOLIDATED', 3),
-                    ('ADMIN', 'SAVINGS', 4),
+                    ('ADMIN', 'RAFFLES', 4),
+                    ('ADMIN', 'SAVINGS', 5),
                     ('OWNER', 'NATILLERA', 1),
                     ('OWNER', 'CLIENTS', 2),
                     ('OWNER', 'CONSOLIDATED', 3),
-                    ('OWNER', 'SAVINGS', 4),
+                    ('OWNER', 'RAFFLES', 4),
+                    ('OWNER', 'SAVINGS', 5),
                     ('CLIENT', 'SAVINGS', 1)
             ) AS "grants" ("role_name", "module_name", "position")
             JOIN "roles" ON "roles"."name" = "grants"."role_name"
@@ -187,6 +256,12 @@ export class InitialSchema1796608268313 implements MigrationInterface {
         await queryRunner.query('DROP INDEX "UQ_auth_sessions_previous_token_hash"');
         await queryRunner.query('DROP INDEX "UQ_auth_sessions_token_hash"');
         await queryRunner.query('DROP TABLE "auth_sessions"');
+        await queryRunner.query('DROP INDEX "IDX_raffle_tickets_participant"');
+        await queryRunner.query('DROP TABLE "raffle_tickets"');
+        await queryRunner.query('DROP TABLE "raffle_participants"');
+        await queryRunner.query('DROP INDEX "IDX_raffles_single_open"');
+        await queryRunner.query('DROP INDEX "IDX_raffles_natillera_id"');
+        await queryRunner.query('DROP TABLE "raffles"');
         await queryRunner.query('DROP TABLE "contributions"');
         await queryRunner.query('DROP INDEX "IDX_natillera_clients_client_id"');
         await queryRunner.query('DROP TABLE "natillera_clients"');

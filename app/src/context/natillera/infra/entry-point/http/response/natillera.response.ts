@@ -37,6 +37,12 @@ export class NatilleraResponse {
     @ApiProperty({ description: 'The most clients the natillera can have.', example: 30 })
     clientLimit!: number;
 
+    @ApiProperty({ description: 'How many ticket books of 100 tickets are sold in every raffle.', example: 9 })
+    ticketBooksPerRaffle!: number;
+
+    @ApiProperty({ description: 'The price of each raffle ticket, in Colombian pesos.', example: 20000 })
+    ticketPrice!: number;
+
     @ApiProperty({
         description: 'The identifiers of the clients that take part in the natillera.',
         type: String,
@@ -60,6 +66,8 @@ export class NatilleraResponse {
         response.latePenaltyPerWeek = natillera.latePenaltyPerWeek.toNumber();
         response.loanInterestPercentage = natillera.loanInterestPercentage.toNumber();
         response.clientLimit = natillera.clientLimit.toNumber();
+        response.ticketBooksPerRaffle = natillera.ticketBooksPerRaffle.toNumber();
+        response.ticketPrice = natillera.ticketPrice.toNumber();
         response.clientIds = natillera.clientIds.map((clientId) => clientId.toString());
         return response;
     }

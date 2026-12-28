@@ -51,6 +51,22 @@ export class CreateNatilleraRequest {
 
     @ApiProperty({
         description:
+            'How many ticket books (talonarios) of 100 tickets, numbered 00 to 99, are sold in every raffle, from 1 ' +
+            'to 100. Each raffle copies it when it starts, and can change it.',
+        example: 9,
+    })
+    ticketBooksPerRaffle!: number;
+
+    @ApiProperty({
+        description:
+            'The price of each raffle ticket (boleta), in Colombian pesos, from 1 to 1000000. Each raffle copies it ' +
+            'when it starts, and can change it.',
+        example: 20000,
+    })
+    ticketPrice!: number;
+
+    @ApiProperty({
+        description:
             'The identifiers of the clients that take part in the natillera: at least one and at most the client ' +
             'limit. Every client must exist; repeated identifiers are counted once.',
         type: String,

@@ -61,6 +61,8 @@ describe('Natilleras (e2e)', () => {
         ['a negative fee', { managementFee: -1 }],
         ['an interest with 3 decimals', { loanInterestPercentage: 1.234 }],
         ['more clients than the limit', { clientLimit: 1 }],
+        ['no ticket books per raffle', { ticketBooksPerRaffle: 0 }],
+        ['a ticket price that is missing', { ticketPrice: undefined }],
         ['an unknown status', { status: 'PAUSED' }],
     ])('rejects %s', async (_case, change) => {
         await as(owner)

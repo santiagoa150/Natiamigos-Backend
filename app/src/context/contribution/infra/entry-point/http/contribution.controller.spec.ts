@@ -20,7 +20,15 @@ const AUDIT = {
 };
 const REQUEST = { user: { sub: 'user-2', email: 'a@b.co' } } as AuthenticatedRequest;
 const STATEMENT: ClientStatement = {
-    natillera: { id: 'natillera-1', year: 2026, status: 'ACTIVE', minimumMonthlyContribution: 50_000, clientIds: [] },
+    natillera: {
+        id: 'natillera-1',
+        year: 2026,
+        status: 'ACTIVE',
+        minimumMonthlyContribution: 50_000,
+        ticketBooksPerRaffle: 9,
+        ticketPrice: 20_000,
+        clientIds: [],
+    },
     client: CLIENT,
     contributions: [aContribution(1, 50_000)],
 };

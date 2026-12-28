@@ -20,6 +20,8 @@ describe('Natillera', () => {
             expect(natillera.latePenaltyPerWeek.toNumber()).toBe(TERMS.latePenaltyPerWeek);
             expect(natillera.loanInterestPercentage.toNumber()).toBe(TERMS.loanInterestPercentage);
             expect(natillera.clientLimit.toNumber()).toBe(TERMS.clientLimit);
+            expect(natillera.ticketBooksPerRaffle.toNumber()).toBe(TERMS.ticketBooksPerRaffle);
+            expect(natillera.ticketPrice.toNumber()).toBe(TERMS.ticketPrice);
             expect(natillera.clientIds.map(String)).toEqual(['client-1', 'client-2']);
         });
 

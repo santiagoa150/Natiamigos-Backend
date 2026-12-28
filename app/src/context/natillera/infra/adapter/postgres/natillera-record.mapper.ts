@@ -23,6 +23,8 @@ export class NatilleraRecordMapper {
                 latePenaltyPerWeek: record.latePenaltyPerWeek,
                 loanInterestPercentage: record.loanInterestPercentage,
                 clientLimit: record.clientLimit,
+                ticketBooksPerRaffle: record.ticketBooksPerRaffle,
+                ticketPrice: record.ticketPrice,
             },
             (record.clients ?? []).map((natilleraClient) => natilleraClient.clientId),
         );
@@ -45,6 +47,8 @@ export class NatilleraRecordMapper {
         record.latePenaltyPerWeek = domain.latePenaltyPerWeek.toNumber();
         record.loanInterestPercentage = domain.loanInterestPercentage.toNumber();
         record.clientLimit = domain.clientLimit.toNumber();
+        record.ticketBooksPerRaffle = domain.ticketBooksPerRaffle.toNumber();
+        record.ticketPrice = domain.ticketPrice.toNumber();
         return record;
     }
 

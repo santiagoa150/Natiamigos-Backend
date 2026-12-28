@@ -5,6 +5,8 @@
 export const NatilleraErrorCodes = {
     /** The client cannot leave the natillera because it already has contributions. */
     clientHasContributions: 'CLIENT_HAS_CONTRIBUTIONS',
+    /** The natillera cannot be finished because one of its raffles is still in progress. */
+    raffleInProgress: 'RAFFLE_IN_PROGRESS',
 };
 
 /**
@@ -23,6 +25,10 @@ export const NatilleraErrorMessages = {
         `The natillera status "${String(value)}" is not valid. It must be one of: ${validStatuses.join(', ')}.`,
     invalidClientLimit: (value: unknown, max: number): string =>
         `The client limit "${String(value)}" is not valid. It must be a whole number between 1 and ${max}.`,
+    invalidTicketBooks: (value: unknown, max: number): string =>
+        `The ticket books per raffle "${String(value)}" are not valid. They must be a whole number between 1 and ${max}.`,
+    invalidTicketPrice: (value: unknown, max: number): string =>
+        `The ticket price "${String(value)}" is not valid. It must be a whole amount of pesos between 1 and ${max}.`,
     invalidClientIds: (): string => 'The clients are not valid. They must be a list of client identifiers.',
     noClients: (): string => 'A natillera needs at least one client.',
     clientLimitExceeded: (count: number, limit: number): string =>
@@ -34,6 +40,9 @@ export const NatilleraErrorMessages = {
     notFound: (year: number): string => `The natillera of ${year} does not exist.`,
     notFoundById: (natilleraId: string): string => `The natillera "${natilleraId}" does not exist.`,
     alreadyFinished: (year: number): string => `The natillera of ${year} is already finished.`,
+    raffleInProgress: (year: number): string =>
+        `The natillera of ${year} has a raffle that is not finished, selecting numbers or in progress. Finish the ` +
+        'raffle before finishing the natillera.',
     noActive: (): string => 'There is no active natillera to add the client to.',
     finishedClientsLocked: (year: number): string =>
         `The natillera of ${year} is finished, so its clients cannot change.`,

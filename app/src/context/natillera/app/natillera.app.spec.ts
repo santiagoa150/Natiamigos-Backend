@@ -5,9 +5,12 @@ import { exceptionOf, fakeBus, mockOf } from '@test/support/unit';
 import type { FakeBus, Mocked } from '@test/support/unit';
 import { GetExistingClientIdsQuery } from '../../client/app/query/get-existing-client-ids.query';
 import { ClientHasContributionsQuery } from '../../contribution/app/query/client-has-contributions.query';
+import { NatilleraHasOpenRaffleQuery } from '../../raffle/app/query/natillera-has-open-raffle.query';
+import { NatilleraErrorCodes } from '../domain/error/natillera-error.constant';
 import type { NatilleraRepository } from '../domain/port/natillera.repository';
 import { NatilleraApp } from './natillera.app';
 import { natilleraClientLockKey } from './natillera-client.lock';
+import { natilleraRafflesLockKey } from './natillera-raffles.lock';
 
 describe('NatilleraApp', () => {
     let repository: Mocked<NatilleraRepository>;
@@ -30,7 +33,8 @@ describe('NatilleraApp', () => {
         repository.getActive.mockResolvedValue(null);
         bus = fakeBus()
             .on(GetExistingClientIdsQuery, (query) => query.ids)
-            .on(ClientHasContributionsQuery, () => false);
+            .on(ClientHasContributionsQuery, () => false)
+            .on(NatilleraHasOpenRaffleQuery, () => false);
         lock = mockOf<LockRepository>('runExclusive');
         lock.runExclusive.mockImplementation((_key: string, work: () => Promise<unknown>) => work());
         app = new NatilleraApp(repository, bus as never, lock);
@@ -82,13 +86,42 @@ describe('NatilleraApp', () => {
     });
 
     describe('finish', () => {
-        it('finishes the natillera of the year', async () => {
+        it('finishes the natillera of the year holding the natillera-raffles lock', async () => {
             repository.getByYear.mockResolvedValue(aNatillera());
+            lock.runExclusive.mockImplementation(async (_key: string, work: () => Promise<unknown>) => {
+                expect(repository.update).not.toHaveBeenCalled();
+                const result = await work();
+                expect(repository.update).toHaveBeenCalled();
+                return result;
+            });
 
             const natillera = await app.finish(2026);
 
             expect(natillera.status.toString()).toBe('FINISHED');
             expect(repository.update).toHaveBeenCalledWith(natillera);
+            expect(lock.runExclusive).toHaveBeenCalledWith(
+                natilleraRafflesLockKey('natillera-1'),
+                expect.any(Function),
+            );
+            expect(bus.sent(NatilleraHasOpenRaffleQuery)[0].natilleraId).toBe('natillera-1');
+        });
+
+        it('keeps the natillera active while one of its raffles is open', async () => {
+            repository.getByYear.mockResolvedValue(aNatillera());
+            bus.on(NatilleraHasOpenRaffleQuery, () => true);
+
+            const error = await exceptionOf(() => app.finish(2026));
+
+            expect(error.getStatus()).toBe(HttpStatus.CONFLICT);
+            expect(error.code).toBe(NatilleraErrorCodes.raffleInProgress);
+            expect(repository.update).not.toHaveBeenCalled();
+        });
+
+        it('does not ask for raffles when the natillera is already finished', async () => {
+            repository.getByYear.mockResolvedValue(aNatillera({ status: 'FINISHED' }));
+
+            expect((await exceptionOf(() => app.finish(2026))).getStatus()).toBe(HttpStatus.CONFLICT);
+            expect(bus.sent(NatilleraHasOpenRaffleQuery)).toHaveLength(0);
         });
 
         it('fails when the year has no natillera', async () => {
@@ -207,6 +240,8 @@ describe('NatilleraApp', () => {
                 year: 2026,
                 status: 'ACTIVE',
                 minimumMonthlyContribution: TERMS.minimumMonthlyContribution,
+                ticketBooksPerRaffle: TERMS.ticketBooksPerRaffle,
+                ticketPrice: TERMS.ticketPrice,
                 clientIds: ['client-1', 'client-2'],
             });
             await expect(app.getSummary('natillera-9')).resolves.toBeNull();

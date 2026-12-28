@@ -9,6 +9,7 @@ import { FinishNatilleraCommand } from './command/finish-natillera.command';
 import { RemoveClientFromActiveNatilleraCommandHandler } from './command/remove-client-from-active-natillera.command-handler';
 import { RemoveClientFromActiveNatilleraCommand } from './command/remove-client-from-active-natillera.command';
 import { natilleraClientLockKey } from './natillera-client.lock';
+import { natilleraRafflesLockKey } from './natillera-raffles.lock';
 import { NatilleraApp } from './natillera.app';
 import { EnsureActiveNatilleraAcceptsClientQueryHandler } from './query/ensure-active-natillera-accepts-client.query-handler';
 import { EnsureActiveNatilleraAcceptsClientQuery } from './query/ensure-active-natillera-accepts-client.query';
@@ -121,5 +122,10 @@ describe('natillera handlers', () => {
     it('builds one lock key per natillera and client', () => {
         expect(natilleraClientLockKey('n1', 'c1')).toBe('natillera-client:n1:c1');
         expect(natilleraClientLockKey('n1', 'c2')).not.toBe(natilleraClientLockKey('n1', 'c1'));
+    });
+
+    it('builds one raffles lock key per natillera, apart from the client ones', () => {
+        expect(natilleraRafflesLockKey('n1')).toBe('natillera-raffles:n1');
+        expect(natilleraRafflesLockKey('n2')).not.toBe(natilleraRafflesLockKey('n1'));
     });
 });

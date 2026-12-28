@@ -6,6 +6,8 @@ import { NatilleraStatusValueObject } from './natillera-status.value-object';
 import { NatilleraYearValueObject } from './natillera-year.value-object';
 import { PenaltyFreeDaysValueObject } from './penalty-free-days.value-object';
 import { PercentageValueObject } from './percentage.value-object';
+import { TicketBookCountValueObject } from './ticket-book-count.value-object';
+import { TicketPriceValueObject } from './ticket-price.value-object';
 
 function expectBadRequest(create: () => unknown, message: string): void {
     const error = syncExceptionOf(create);
@@ -61,6 +63,22 @@ describe('natillera value objects', () => {
 
     it.each([0, 10_001, 2.5])('reject a client limit of %p', (limit) => {
         expectBadRequest(() => ClientLimitValueObject.create(limit), 'between 1 and 10000');
+    });
+
+    it.each([1, 100])('accept %p ticket books per raffle', (books) => {
+        expect(TicketBookCountValueObject.create(books).toNumber()).toBe(books);
+    });
+
+    it.each([0, 101, 1.5])('reject %p ticket books per raffle', (books) => {
+        expectBadRequest(() => TicketBookCountValueObject.create(books), 'between 1 and 100');
+    });
+
+    it.each([1, 1_000_000])('accept a ticket price of %p', (price) => {
+        expect(TicketPriceValueObject.create(price).toNumber()).toBe(price);
+    });
+
+    it.each([0, 1_000_001, 20_000.5])('reject a ticket price of %p', (price) => {
+        expectBadRequest(() => TicketPriceValueObject.create(price), 'between 1 and 1000000');
     });
 
     it('know whether the status is active', () => {
