@@ -43,8 +43,13 @@ export function aNatillera(
     );
 }
 
-export function aClient(id = 'client-1', name = 'Ana Pérez', phone: string | null = '3001234567'): Client {
-    return Client.create(id, name, phone);
+export function aClient(
+    id = 'client-1',
+    name = 'Ana Pérez',
+    phone: string | null = '3001234567',
+    holderId: string | null = null,
+): Client {
+    return Client.create(id, name, phone, holderId);
 }
 
 /** When the contributions of the builders were recorded, and the user that recorded them. */

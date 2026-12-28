@@ -19,6 +19,8 @@ import { GetActiveNatilleraSummaryQueryHandler } from './query/get-active-natill
 import { GetNatilleraClientIdsQueryHandler } from './query/get-natillera-client-ids.query-handler';
 import { GetNatilleraClientIdsQuery } from './query/get-natillera-client-ids.query';
 import { GetNatilleraSummaryQueryHandler } from './query/get-natillera-summary.query-handler';
+import { GetNatilleraYearsMissingHolderQueryHandler } from './query/get-natillera-years-missing-holder.query-handler';
+import { GetNatilleraYearsMissingHolderQuery } from './query/get-natillera-years-missing-holder.query';
 import { GetNatilleraSummaryQuery } from './query/get-natillera-summary.query';
 import { GetNatillerasQueryHandler } from './query/get-natilleras.query-handler';
 
@@ -33,6 +35,7 @@ describe('natillera handlers', () => {
         'getActiveSummary',
         'getClientIds',
         'getSummary',
+        'getYearsMissingHolder',
         'getAll',
     );
     const natilleraApp = app as unknown as NatilleraApp;
@@ -75,10 +78,10 @@ describe('natillera handlers', () => {
             'EnsureActiveNatilleraAcceptsClient',
             () =>
                 new EnsureActiveNatilleraAcceptsClientQueryHandler(natilleraApp).execute(
-                    new EnsureActiveNatilleraAcceptsClientQuery('c'),
+                    new EnsureActiveNatilleraAcceptsClientQuery('c', 'h'),
                 ),
             app.ensureActiveAcceptsClient,
-            ['c'],
+            ['c', 'h'],
         ],
         [
             'EnsureNatilleraAcceptsContribution',
@@ -106,6 +109,15 @@ describe('natillera handlers', () => {
             () => new GetNatilleraSummaryQueryHandler(natilleraApp).execute(new GetNatilleraSummaryQuery('n')),
             app.getSummary,
             ['n'],
+        ],
+        [
+            'GetNatilleraYearsMissingHolder',
+            () =>
+                new GetNatilleraYearsMissingHolderQueryHandler(natilleraApp).execute(
+                    new GetNatilleraYearsMissingHolderQuery('c', 'h'),
+                ),
+            app.getYearsMissingHolder,
+            ['c', 'h'],
         ],
         ['GetNatilleras', () => new GetNatillerasQueryHandler(natilleraApp).execute(), app.getAll, []],
     ])('%s delegates to NatilleraApp', async (_name, run, method: jest.Mock, args) => {

@@ -85,14 +85,20 @@ export class InitialSchema1796608268313 implements MigrationInterface {
             CREATE UNIQUE INDEX "IDX_natilleras_single_active" ON "natilleras" ("status")
             WHERE "status" = 'ACTIVE'
         `);
+        // A client may depend on another one, its holder (e.g. a mother who keeps her son's natillera).
         await queryRunner.query(`
             CREATE TABLE "clients" (
                 "id" character varying NOT NULL,
                 "name" character varying NOT NULL,
                 "phone" character varying,
-                CONSTRAINT "PK_f1ab7cf3a5714dbc6bb4e1c28a4" PRIMARY KEY ("id")
+                "holder_id" character varying,
+                CONSTRAINT "CHK_clients_holder_not_self" CHECK ("holder_id" <> "id"),
+                CONSTRAINT "PK_f1ab7cf3a5714dbc6bb4e1c28a4" PRIMARY KEY ("id"),
+                CONSTRAINT "FK_clients_holder" FOREIGN KEY ("holder_id") REFERENCES "clients"("id")
+                    ON DELETE NO ACTION ON UPDATE NO ACTION
             )
         `);
+        await queryRunner.query('CREATE INDEX "IDX_clients_holder_id" ON "clients" ("holder_id")');
         // The clients that take part in each natillera. The client is referenced by its identifier, owned by the
         // client context, so it has no foreign key.
         await queryRunner.query(`
@@ -265,6 +271,7 @@ export class InitialSchema1796608268313 implements MigrationInterface {
         await queryRunner.query('DROP TABLE "contributions"');
         await queryRunner.query('DROP INDEX "IDX_natillera_clients_client_id"');
         await queryRunner.query('DROP TABLE "natillera_clients"');
+        await queryRunner.query('DROP INDEX "IDX_clients_holder_id"');
         await queryRunner.query('DROP TABLE "clients"');
         await queryRunner.query('DROP INDEX "IDX_natilleras_single_active"');
         await queryRunner.query('DROP TABLE "natilleras"');

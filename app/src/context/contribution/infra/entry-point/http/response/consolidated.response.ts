@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type { Consolidated, ConsolidatedClient } from '../../../../app/contribution.app';
+import { ClientHolderResponse, HOLDER_PROPERTY } from './client-holder.response';
 import { MonthlyContributionResponse } from './contribution.response';
 
 /**
@@ -20,6 +21,9 @@ export class ConsolidatedClientResponse {
     })
     phone!: string | null;
 
+    @ApiProperty(HOLDER_PROPERTY)
+    holder!: ClientHolderResponse | null;
+
     @ApiProperty({
         description: 'The contributions of the client, by month. Months without contribution are left out.',
         type: MonthlyContributionResponse,
@@ -36,6 +40,7 @@ export class ConsolidatedClientResponse {
         response.id = client.id;
         response.name = client.name;
         response.phone = client.phone;
+        response.holder = ClientHolderResponse.from(client.holder);
         response.contributions = contributions.map((contribution) =>
             MonthlyContributionResponse.fromDomain(contribution),
         );
@@ -51,7 +56,9 @@ export class ConsolidatedResponse {
     natilleraId!: string;
 
     @ApiProperty({
-        description: 'Every client of the natillera, ordered by name, with its contributions.',
+        description:
+            'Every client of the natillera, ordered by name with each dependent right below its holder, with its ' +
+            'contributions.',
         type: ConsolidatedClientResponse,
         isArray: true,
     })

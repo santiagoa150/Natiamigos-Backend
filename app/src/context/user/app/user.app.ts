@@ -3,7 +3,12 @@ import { QueryBus } from '@nestjs/cqrs';
 import { Exception } from '@shared/domain/error/exception';
 import { CRYPTO_REPOSITORY } from '@shared/domain/port/crypto.repository';
 import type { CryptoRepository } from '@shared/domain/port/crypto.repository';
+import { LOCK_REPOSITORY } from '@shared/domain/port/lock.repository';
+import type { LockRepository } from '@shared/domain/port/lock.repository';
 import { IdValueObject } from '@shared/domain/value-object/id.value-object';
+import { clientDependencyLockKey } from '../../client/app/client-dependency.lock';
+import { GetClientsByIdsQuery } from '../../client/app/query/get-clients-by-ids.query';
+import type { ClientSummary } from '../../client/app/query/get-clients-by-ids.query';
 import { GetExistingClientIdsQuery } from '../../client/app/query/get-existing-client-ids.query';
 import { EnsureRoleExistsQuery } from '../../role/app/query/ensure-role-exists.query';
 import { User } from '../domain/user';
@@ -32,12 +37,15 @@ export class UserApp {
      * @param _repository - The repository used to persist and query users.
      * @param _cryptoRepository - The repository used to hash and compare sensitive values, such as passwords.
      * @param _queryBus - The query bus used to ask the role context whether a role exists, and the client context
-     * whether a client exists.
+     * whether a client exists and whom it depends on.
+     * @param _lockRepository - Keeps linking a user to a client from running at the same time as making that client
+     * depend on another one.
      */
     constructor(
         @Inject(USER_REPOSITORY) private readonly _repository: UserRepository,
         @Inject(CRYPTO_REPOSITORY) private readonly _cryptoRepository: CryptoRepository,
         private readonly _queryBus: QueryBus,
+        @Inject(LOCK_REPOSITORY) private readonly _lockRepository: LockRepository,
     ) {}
 
     /**
@@ -130,7 +138,9 @@ export class UserApp {
 
     /**
      * Links a user to the client it is, so it sees that client's contributions. A client has at most one user and a
-     * user at most one client; linking them again changes nothing.
+     * user at most one client; linking them again changes nothing. A client that depends on another one cannot be
+     * linked: its holder's user sees its contributions. The checks and the link hold the client-dependency lock, so the
+     * client does not start depending on another one in between.
      * @param clientId - The identifier of the client.
      * @param userId - The identifier of the user.
      * @param linkedBy - The identifier of the user who links them, for the log.
@@ -138,9 +148,30 @@ export class UserApp {
      * @throws Exception (404) if the client or the user does not exist.
      * @throws Exception (409, USER_ALREADY_LINKED) if the user is linked to another client.
      * @throws Exception (409, CLIENT_ALREADY_LINKED) if the client is linked to another user.
+     * @throws Exception (409, CLIENT_IS_DEPENDENT) if the client depends on another one.
      */
     public async linkToClient(clientId: string, userId: string, linkedBy: string): Promise<User> {
-        await this.ensureClientExists(clientId);
+        return this._lockRepository.runExclusive(clientDependencyLockKey(), () =>
+            this.link(clientId, userId, linkedBy),
+        );
+    }
+
+    private async link(clientId: string, userId: string, linkedBy: string): Promise<User> {
+        const [client] = await this._queryBus.execute<GetClientsByIdsQuery, ClientSummary[]>(
+            new GetClientsByIdsQuery([clientId]),
+        );
+        if (!client) {
+            throw new Exception(UserErrorMessages.clientNotFound(clientId), HttpStatus.NOT_FOUND);
+        }
+        if (client.holder) {
+            throw new Exception(
+                UserErrorMessages.clientIsDependent(clientId, client.holder.id),
+                HttpStatus.CONFLICT,
+                undefined,
+                UserErrorCodes.clientIsDependent,
+            );
+        }
+
         const user = await this._repository.getById(new IdValueObject(userId));
         if (!user) {
             throw new Exception(UserErrorMessages.notFound(userId), HttpStatus.NOT_FOUND);

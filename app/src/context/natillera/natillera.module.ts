@@ -11,6 +11,7 @@ import { EnsureActiveNatilleraAcceptsClientQueryHandler } from './app/query/ensu
 import { EnsureNatilleraAcceptsContributionQueryHandler } from './app/query/ensure-natillera-accepts-contribution.query-handler';
 import { GetNatillerasQueryHandler } from './app/query/get-natilleras.query-handler';
 import { GetNatilleraClientIdsQueryHandler } from './app/query/get-natillera-client-ids.query-handler';
+import { GetNatilleraYearsMissingHolderQueryHandler } from './app/query/get-natillera-years-missing-holder.query-handler';
 import { GetNatilleraSummaryQueryHandler } from './app/query/get-natillera-summary.query-handler';
 import { GetActiveNatilleraSummaryQueryHandler } from './app/query/get-active-natillera-summary.query-handler';
 import { NATILLERA_REPOSITORY } from './domain/port/natillera.repository';
@@ -32,6 +33,7 @@ import { NatilleraController } from './infra/entry-point/http/natillera.controll
         GetNatillerasQueryHandler,
         GetNatilleraClientIdsQueryHandler,
         GetNatilleraSummaryQueryHandler,
+        GetNatilleraYearsMissingHolderQueryHandler,
         GetActiveNatilleraSummaryQueryHandler,
         EnsureActiveNatilleraAcceptsClientQueryHandler,
         EnsureNatilleraAcceptsContributionQueryHandler,

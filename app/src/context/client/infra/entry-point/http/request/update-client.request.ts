@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 /**
- * UpdateClientRequest represents the HTTP request body to change the name and the phone of a client.
+ * UpdateClientRequest represents the HTTP request body to change the name, the phone and the holder of a client.
  */
 export class UpdateClientRequest {
     @ApiProperty({ description: 'The new name of the client, from 2 to 100 characters.', example: 'María Gómez' })
@@ -16,4 +16,14 @@ export class UpdateClientRequest {
         type: String,
     })
     phone?: string | null;
+
+    @ApiPropertyOptional({
+        description:
+            'The identifier of the client it depends on from now on, its holder, or null to depend on no one. Omit it to keep the holder it has. A dependent cannot have dependents, nor be linked to a user, and takes part only in the ' +
+            'natilleras its holder takes part in.',
+        example: 'a7c1d2e3-...',
+        nullable: true,
+        type: String,
+    })
+    holderId?: string | null;
 }

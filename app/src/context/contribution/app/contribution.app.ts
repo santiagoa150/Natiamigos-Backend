@@ -4,6 +4,7 @@ import { Exception } from '@shared/domain/error/exception';
 import { LOCK_REPOSITORY } from '@shared/domain/port/lock.repository';
 import type { LockRepository } from '@shared/domain/port/lock.repository';
 import { IdValueObject } from '@shared/domain/value-object/id.value-object';
+import { GetClientDependentsQuery } from '../../client/app/query/get-client-dependents.query';
 import { GetClientsByIdsQuery } from '../../client/app/query/get-clients-by-ids.query';
 import type { ClientSummary } from '../../client/app/query/get-clients-by-ids.query';
 import { EnsureNatilleraAcceptsContributionQuery } from '../../natillera/app/query/ensure-natillera-accepts-contribution.query';
@@ -33,7 +34,10 @@ export interface ConsolidatedClient {
  */
 export interface Consolidated {
     readonly natilleraId: string;
-    /** Every client of the natillera, ordered by name, even those that have not contributed yet. */
+    /**
+     * Every client of the natillera, ordered by name with each dependent right below its holder, even those that have
+     * not contributed yet.
+     */
     readonly clients: readonly ConsolidatedClient[];
 }
 
@@ -45,6 +49,15 @@ export interface ClientStatement {
     readonly client: ClientSummary;
     /** Ordered by month; months without contribution are left out. */
     readonly contributions: readonly Contribution[];
+}
+
+/**
+ * UserStatement is what the client of a user contributed to a natillera, with what the clients that depend on it
+ * contributed: its holder's user sees the contributions of a dependent.
+ */
+export interface UserStatement extends ClientStatement {
+    /** The statements of its dependents that take part in the natillera, ordered by name. */
+    readonly dependents: readonly ClientStatement[];
 }
 
 /**
@@ -116,13 +129,14 @@ export class ContributionApp {
     }
 
     /**
-     * Finds what the client a user is linked to contributed to the active natillera. Clients only see the active
-     * natillera: what they contributed to past ones is not kept for them.
+     * Finds what the client a user is linked to contributed to the active natillera, and what the clients that depend on
+     * it and take part in it contributed. Clients only see the active natillera: what they contributed to past ones is
+     * not kept for them.
      * @param userId - The identifier of the user.
      * @throws Exception (404) if the user is not linked to a client, no natillera is active or the client does not take
      * part in it; each with its code.
      */
-    public async getStatementOfUser(userId: string): Promise<ClientStatement> {
+    public async getStatementOfUser(userId: string): Promise<UserStatement> {
         const user = await this._queryBus.execute<GetUserSummaryQuery, UserSummary | null>(
             new GetUserSummaryQuery(userId),
         );
@@ -147,7 +161,20 @@ export class ContributionApp {
                 ContributionErrorCodes.noActiveNatillera,
             );
         }
-        return this.statementOf(natillera, clientId);
+        const [statement, dependents] = await Promise.all([
+            this.statementOf(natillera, clientId),
+            this._queryBus.execute<GetClientDependentsQuery, ClientSummary[]>(new GetClientDependentsQuery(clientId)),
+        ]);
+        const natilleraId = new IdValueObject(natillera.id);
+        const joined = dependents.filter((dependent) => natillera.clientIds.includes(dependent.id));
+        const statements = await Promise.all(
+            joined.map(async (client) => ({
+                natillera,
+                client,
+                contributions: await this._repository.getByClient(natilleraId, new IdValueObject(client.id)),
+            })),
+        );
+        return { ...statement, dependents: statements };
     }
 
     private async statementOf(natillera: NatilleraSummary, clientId: string): Promise<ClientStatement> {

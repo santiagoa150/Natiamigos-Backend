@@ -5,6 +5,7 @@ import {
     ContributionErrorMessages,
 } from '../../../../domain/error/contribution-error.constant';
 import { ClientStatementResponse } from '../response/client-statement.response';
+import { UserStatementResponse } from '../response/user-statement.response';
 import {
     ApiContributionAccess,
     SAVINGS_MODULE,
@@ -60,12 +61,14 @@ export function ApiGetUserStatement(): MethodDecorator {
         ApiOperation({
             summary:
                 'Finds what the client the authenticated user is linked to contributed to the active natillera, month ' +
-                'by month. Clients only see the active natillera. Requires the SAVINGS module.',
+                'by month, and what each client that depends on it and takes part in it contributed. Clients only ' +
+                'see the active natillera. Requires the SAVINGS module.',
         }),
         ApiContributionAccess([SAVINGS_MODULE], false),
         ApiOkResponse({
-            description: "What the user's client contributed to the active natillera.",
-            type: ClientStatementResponse,
+            description:
+                "What the user's client, and the clients that depend on it, contributed to the active natillera.",
+            type: UserStatementResponse,
         }),
         ApiNotFoundResponse({
             description:

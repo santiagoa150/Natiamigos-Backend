@@ -1,6 +1,7 @@
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { ClientApp } from '../client.app';
-import { ClientSummary, GetClientsByIdsQuery } from './get-clients-by-ids.query';
+import { clientSummaryOf, GetClientsByIdsQuery } from './get-clients-by-ids.query';
+import type { ClientSummary } from './get-clients-by-ids.query';
 
 /**
  * GetClientsByIdsQueryHandler handles the GetClientsByIdsQuery, delegating to the ClientApp.
@@ -15,14 +16,11 @@ export class GetClientsByIdsQueryHandler implements IQueryHandler<GetClientsById
     /**
      * Executes the query.
      * @param query - The query carrying the identifiers of the clients.
-     * @returns The clients that exist, ordered by name.
+     * @returns The clients that exist, ordered by name with each dependent right below its holder.
      */
     public async execute(query: GetClientsByIdsQuery): Promise<ClientSummary[]> {
         const clients = await this._clientApp.getByIds(query.ids);
-        return clients.map((client) => ({
-            id: client.id.toString(),
-            name: client.name.toString(),
-            phone: client.phone?.toString() ?? null,
-        }));
+        const holders = await this._clientApp.getHolders(clients);
+        return clients.map((client) => clientSummaryOf(client, holders));
     }
 }

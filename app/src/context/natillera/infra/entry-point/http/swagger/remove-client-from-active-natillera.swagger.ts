@@ -56,8 +56,9 @@ export function ApiRemoveClientFromActiveNatillera(): MethodDecorator {
         ApiOkResponse({ description: 'The active natillera, without the client.', type: NatilleraResponse }),
         ApiConflictResponse({
             description:
-                'No natillera is active, the client is its last one, or the client has contributions in it (code ' +
-                `${NatilleraErrorCodes.clientHasContributions}).`,
+                'No natillera is active, the client is its last one, the client has contributions in it (code ' +
+                `${NatilleraErrorCodes.clientHasContributions}), or clients that depend on it take part in it (code ` +
+                `${NatilleraErrorCodes.clientHasDependents}).`,
             content: {
                 'application/json': {
                     schema: errorSchema(HttpStatus.CONFLICT),
@@ -79,6 +80,19 @@ export function ApiRemoveClientFromActiveNatillera(): MethodDecorator {
                                 statusCode: HttpStatus.CONFLICT,
                                 message: NatilleraErrorMessages.clientHasContributions('b3d9f1e2-...', 2026),
                                 code: NatilleraErrorCodes.clientHasContributions,
+                            },
+                        },
+                        clientHasDependents: {
+                            summary: 'Holder with dependents in the natillera',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.CONFLICT,
+                                message: NatilleraErrorMessages.clientHasDependents(
+                                    'a7c1d2e3-...',
+                                    ['b3d9f1e2-...'],
+                                    2026,
+                                ),
+                                code: NatilleraErrorCodes.clientHasDependents,
                             },
                         },
                     },

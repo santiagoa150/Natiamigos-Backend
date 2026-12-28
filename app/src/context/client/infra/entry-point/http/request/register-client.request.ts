@@ -26,4 +26,14 @@ export class RegisterClientRequest {
         example: true,
     })
     joinActiveNatillera?: boolean;
+
+    @ApiPropertyOptional({
+        description:
+            'The identifier of the client it depends on, its holder. Omit it, or send null, when it depends on no one. A dependent cannot have dependents, nor be linked to a user, and takes part only in the ' +
+            'natilleras its holder takes part in.',
+        example: 'a7c1d2e3-...',
+        nullable: true,
+        type: String,
+    })
+    holderId?: string | null;
 }

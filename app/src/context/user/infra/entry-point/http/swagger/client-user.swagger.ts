@@ -111,7 +111,9 @@ export function ApiLinkUser(): MethodDecorator {
             },
         }),
         ApiConflictResponse({
-            description: 'The user or the client is already linked to someone else; `code` tells which.',
+            description:
+                'The user or the client is already linked to someone else, or the client depends on another one; ' +
+                '`code` tells which.',
             content: {
                 'application/json': {
                     schema: errorSchema(HttpStatus.CONFLICT),
@@ -127,6 +129,12 @@ export function ApiLinkUser(): MethodDecorator {
                             HttpStatus.CONFLICT,
                             UserErrorMessages.clientAlreadyLinked(CLIENT_ID),
                             UserErrorCodes.clientAlreadyLinked,
+                        ),
+                        clientIsDependent: errorExample(
+                            'The client depends on another one',
+                            HttpStatus.CONFLICT,
+                            UserErrorMessages.clientIsDependent(CLIENT_ID, 'a7c1d2e3-...'),
+                            UserErrorCodes.clientIsDependent,
                         ),
                     },
                 },

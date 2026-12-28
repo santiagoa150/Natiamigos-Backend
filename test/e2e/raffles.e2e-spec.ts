@@ -203,9 +203,9 @@ describe('Raffles (e2e)', () => {
 
         expect(detail).toEqual(expect.objectContaining({ id, status: 'SELECTING_NUMBERS', ticketsPerClient: 34 }));
         expect(detail.participants).toEqual([
-            { clientId: ana, name: 'Ana', tickets: 34 },
-            { clientId: beto, name: 'Beto', tickets: 33 },
-            { clientId: carla, name: 'Carla', tickets: 33 },
+            { clientId: ana, name: 'Ana', holder: null, tickets: 34 },
+            { clientId: beto, name: 'Beto', holder: null, tickets: 33 },
+            { clientId: carla, name: 'Carla', holder: null, tickets: 33 },
         ]);
     });
 

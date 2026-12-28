@@ -26,10 +26,17 @@ export interface ClientRepository {
     create(client: Client): Promise<void>;
 
     /**
-     * Persists the changes of an existing client.
+     * Persists the name and the phone of an existing client. Its holder is left as stored: it changes with
+     * updateHolder, under the client-dependency lock.
      * @param client - The client to update.
      */
     update(client: Client): Promise<void>;
+
+    /**
+     * Persists the holder of an existing client.
+     * @param client - The client whose holder changed.
+     */
+    updateHolder(client: Client): Promise<void>;
 
     /**
      * Finds a client by its identifier.
@@ -39,10 +46,18 @@ export interface ClientRepository {
     getById(id: IdValueObject): Promise<Client | null>;
 
     /**
-     * Finds one page of the clients that match the search, ordered by name.
+     * Finds one page of the clients that match the search, ordered by name. A dependent goes right below its holder
+     * when the holder matches the search too, and by its own name otherwise.
      * @param search - What to look for and which page.
      */
     search(search: ClientSearch): Promise<Page<Client>>;
+
+    /**
+     * Finds the clients that depend on a client.
+     * @param holderId - The identifier of the holder.
+     * @returns Its dependents, ordered by name.
+     */
+    getDependents(holderId: IdValueObject): Promise<Client[]>;
 
     /**
      * Finds the clients with the given identifiers, ordered by name like search.

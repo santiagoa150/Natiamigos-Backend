@@ -3,6 +3,17 @@ import type { RaffleDetail, RaffleDetailParticipant } from '../../../../app/raff
 import { RaffleResponse } from './raffle.response';
 
 /**
+ * RaffleParticipantHolderResponse represents, in the HTTP response body, the client a participant depends on.
+ */
+export class RaffleParticipantHolderResponse {
+    @ApiProperty({ description: 'The identifier of the holder.', example: 'a7c1d2e3-...' })
+    id!: string;
+
+    @ApiProperty({ description: 'The name of the holder.', example: 'Ana Gómez' })
+    name!: string;
+}
+
+/**
  * RaffleParticipantResponse represents a client that takes part in a raffle in the HTTP response body.
  */
 export class RaffleParticipantResponse {
@@ -18,6 +29,13 @@ export class RaffleParticipantResponse {
     name!: string | null;
 
     @ApiProperty({
+        description: 'The client it depends on, its holder; null when it depends on no one.',
+        nullable: true,
+        type: RaffleParticipantHolderResponse,
+    })
+    holder!: RaffleParticipantHolderResponse | null;
+
+    @ApiProperty({
         description: 'How many tickets it sells: the tickets per client of the raffle, or one less.',
         example: 6,
     })
@@ -31,6 +49,9 @@ export class RaffleParticipantResponse {
         const response = new RaffleParticipantResponse();
         response.clientId = participant.clientId;
         response.name = participant.name;
+        response.holder = participant.holder
+            ? Object.assign(new RaffleParticipantHolderResponse(), participant.holder)
+            : null;
         response.tickets = participant.tickets;
         return response;
     }
@@ -41,7 +62,9 @@ export class RaffleParticipantResponse {
  */
 export class RaffleDetailResponse extends RaffleResponse {
     @ApiProperty({
-        description: 'The clients that take part in it and the tickets each one sells, ordered by name.',
+        description:
+            'The clients that take part in it and the tickets each one sells, ordered by name with each dependent right ' +
+            'below its holder.',
         type: [RaffleParticipantResponse],
     })
     participants!: RaffleParticipantResponse[];

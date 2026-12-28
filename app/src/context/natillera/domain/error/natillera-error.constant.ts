@@ -7,6 +7,10 @@ export const NatilleraErrorCodes = {
     clientHasContributions: 'CLIENT_HAS_CONTRIBUTIONS',
     /** The natillera cannot be finished because one of its raffles is still in progress. */
     raffleInProgress: 'RAFFLE_IN_PROGRESS',
+    /** A dependent takes part in a natillera only together with its holder, which is missing. */
+    holderMissing: 'NATILLERA_HOLDER_MISSING',
+    /** The client cannot leave the natillera while clients that depend on it take part in it. */
+    clientHasDependents: 'NATILLERA_CLIENT_HAS_DEPENDENTS',
 };
 
 /**
@@ -57,6 +61,15 @@ export const NatilleraErrorMessages = {
     clientHasContributions: (clientId: string, year: number): string =>
         `The client "${clientId}" already has contributions in the natillera of ${year}, so it cannot be removed. ` +
         'Delete its contributions first.',
+    holdersMissing: (dependents: readonly { clientId: string; holderId: string }[]): string =>
+        'A dependent takes part in a natillera only together with its holder, and these holders are missing: ' +
+        `${dependents.map(({ clientId, holderId }) => `"${holderId}" (holder of "${clientId}")`).join(', ')}.`,
+    holderNotJoined: (clientId: string, holderId: string, year: number): string =>
+        `The client "${clientId}" depends on "${holderId}", who does not take part in the natillera of ${year}. ` +
+        'Add its holder first.',
+    clientHasDependents: (clientId: string, dependentIds: readonly string[], year: number): string =>
+        `The clients ${dependentIds.map((id) => `"${id}"`).join(', ')} depend on "${clientId}" and take part in the ` +
+        `natillera of ${year}, so "${clientId}" cannot be removed from it. Remove its dependents first.`,
     finishedContributionsLocked: (year: number): string =>
         `The natillera of ${year} is finished, so its contributions cannot change.`,
 };

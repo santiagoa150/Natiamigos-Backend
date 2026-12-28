@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type { ClientStatement } from '../../../../app/contribution.app';
+import { ClientHolderResponse, HOLDER_PROPERTY } from './client-holder.response';
 import { MonthlyContributionResponse } from './contribution.response';
 
 /**
@@ -39,6 +40,9 @@ export class StatementClientResponse {
         type: String,
     })
     phone!: string | null;
+
+    @ApiProperty(HOLDER_PROPERTY)
+    holder!: ClientHolderResponse | null;
 }
 
 /**
@@ -62,8 +66,17 @@ export class ClientStatementResponse {
      * Creates a ClientStatementResponse from a client statement.
      * @param statement - What the client contributed to the natillera.
      */
-    public static fromDomain({ natillera, client, contributions }: ClientStatement): ClientStatementResponse {
-        const response = new ClientStatementResponse();
+    public static fromDomain(statement: ClientStatement): ClientStatementResponse {
+        return ClientStatementResponse.fill(new ClientStatementResponse(), statement);
+    }
+
+    /**
+     * Fills a ClientStatementResponse, or a response that extends it, from a client statement.
+     */
+    protected static fill<T extends ClientStatementResponse>(
+        response: T,
+        { natillera, client, contributions }: ClientStatement,
+    ): T {
         response.natillera = Object.assign(new StatementNatilleraResponse(), {
             id: natillera.id,
             year: natillera.year,
@@ -74,6 +87,7 @@ export class ClientStatementResponse {
             id: client.id,
             name: client.name,
             phone: client.phone,
+            holder: ClientHolderResponse.from(client.holder),
         });
         response.contributions = contributions.map((contribution) =>
             MonthlyContributionResponse.fromDomain(contribution),

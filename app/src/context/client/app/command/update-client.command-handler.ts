@@ -14,11 +14,11 @@ export class UpdateClientCommandHandler implements ICommandHandler<UpdateClientC
     constructor(private readonly _clientApp: ClientApp) {}
 
     /**
-     * Executes the command, changing the name and the phone of a client.
+     * Executes the command, changing the name, the phone and the holder of a client.
      * @param command - The command carrying the client's new data.
      * @returns The updated client.
      */
     public async execute(command: UpdateClientCommand): Promise<Client> {
-        return this._clientApp.update(command.id, command.name, command.phone);
+        return this._clientApp.update(command.id, command.name, command.phone, command.holderId);
     }
 }

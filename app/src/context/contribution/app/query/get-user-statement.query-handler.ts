@@ -1,6 +1,6 @@
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { ContributionApp } from '../contribution.app';
-import type { ClientStatement } from '../contribution.app';
+import type { UserStatement } from '../contribution.app';
 import { GetUserStatementQuery } from './get-user-statement.query';
 
 /**
@@ -16,9 +16,9 @@ export class GetUserStatementQueryHandler implements IQueryHandler<GetUserStatem
     /**
      * Executes the query.
      * @param query - The query carrying the identifier of the user.
-     * @returns What the user's client contributed to the active natillera.
+     * @returns What the user's client, and its dependents, contributed to the active natillera.
      */
-    public async execute(query: GetUserStatementQuery): Promise<ClientStatement> {
+    public async execute(query: GetUserStatementQuery): Promise<UserStatement> {
         return this._contributionApp.getStatementOfUser(query.userId);
     }
 }

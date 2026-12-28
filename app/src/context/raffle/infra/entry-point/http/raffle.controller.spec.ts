@@ -47,8 +47,8 @@ describe('RaffleController', () => {
         .on(CloseRaffleSelectionCommand, () => aRaffle())
         .on(FinishRaffleCommand, () => finished);
     const participants = [
-        { clientId: 'client-2', name: 'Ana', tickets: 300 },
-        { clientId: 'client-1', name: null, tickets: 300 },
+        { clientId: 'client-2', name: 'Ana', holder: null, tickets: 300 },
+        { clientId: 'client-1', name: null, holder: { id: 'client-2', name: 'Ana' }, tickets: 300 },
     ];
     const queries = fakeBus()
         .on(GetRafflesQuery, () => [aRaffle()])

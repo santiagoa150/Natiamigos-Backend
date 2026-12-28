@@ -3,7 +3,10 @@ import type { LockRepository } from '@shared/domain/port/lock.repository';
 import { TERMS, aNatillera } from '@test/support/builders';
 import { exceptionOf, fakeBus, mockOf } from '@test/support/unit';
 import type { FakeBus, Mocked } from '@test/support/unit';
-import { GetExistingClientIdsQuery } from '../../client/app/query/get-existing-client-ids.query';
+import { clientDependencyLockKey } from '../../client/app/client-dependency.lock';
+import { GetClientDependentsQuery } from '../../client/app/query/get-client-dependents.query';
+import { GetClientsByIdsQuery } from '../../client/app/query/get-clients-by-ids.query';
+import type { ClientSummary } from '../../client/app/query/get-clients-by-ids.query';
 import { ClientHasContributionsQuery } from '../../contribution/app/query/client-has-contributions.query';
 import { NatilleraHasOpenRaffleQuery } from '../../raffle/app/query/natillera-has-open-raffle.query';
 import { NatilleraErrorCodes } from '../domain/error/natillera-error.constant';
@@ -12,13 +15,22 @@ import { NatilleraApp } from './natillera.app';
 import { natilleraClientLockKey } from './natillera-client.lock';
 import { natilleraRafflesLockKey } from './natillera-raffles.lock';
 
+/** The summary of a client, depending on the given holder. */
+function summary(id: string, holderId: string | null = null): ClientSummary {
+    return { id, name: id, phone: null, holder: holderId === null ? null : { id: holderId, name: holderId } };
+}
+
 describe('NatilleraApp', () => {
     let repository: Mocked<NatilleraRepository>;
     let bus: FakeBus;
     let lock: Mocked<LockRepository>;
     let app: NatilleraApp;
+    let holders: Record<string, string>;
+    let dependents: ClientSummary[];
 
     beforeEach(() => {
+        holders = {};
+        dependents = [];
         repository = mockOf<NatilleraRepository>(
             'create',
             'update',
@@ -32,7 +44,8 @@ describe('NatilleraApp', () => {
         repository.getByYear.mockResolvedValue(null);
         repository.getActive.mockResolvedValue(null);
         bus = fakeBus()
-            .on(GetExistingClientIdsQuery, (query) => query.ids)
+            .on(GetClientsByIdsQuery, (query) => query.ids.map((id) => summary(id, holders[id] ?? null)))
+            .on(GetClientDependentsQuery, () => dependents)
             .on(ClientHasContributionsQuery, () => false)
             .on(NatilleraHasOpenRaffleQuery, () => false);
         lock = mockOf<LockRepository>('runExclusive');
@@ -45,7 +58,27 @@ describe('NatilleraApp', () => {
             const natillera = await app.create(2026, TERMS, ['client-1', 'client-2']);
 
             expect(repository.create).toHaveBeenCalledWith(natillera);
-            expect(bus.sent(GetExistingClientIdsQuery)[0].ids).toEqual(['client-1', 'client-2']);
+            expect(bus.sent(GetClientsByIdsQuery)[0].ids).toEqual(['client-1', 'client-2']);
+            expect(lock.runExclusive).toHaveBeenCalledWith(clientDependencyLockKey(), expect.any(Function));
+        });
+
+        it('creates a natillera with dependents together with their holders', async () => {
+            holders = { 'client-2': 'client-1' };
+
+            await app.create(2026, TERMS, ['client-1', 'client-2']);
+
+            expect(repository.create).toHaveBeenCalled();
+        });
+
+        it('rejects a dependent whose holder is not among the clients', async () => {
+            holders = { 'client-2': 'client-9' };
+
+            const error = await exceptionOf(() => app.create(2026, TERMS, ['client-1', 'client-2']));
+
+            expect(error.getStatus()).toBe(HttpStatus.BAD_REQUEST);
+            expect(error.code).toBe(NatilleraErrorCodes.holderMissing);
+            expect(error.message).toContain('"client-9" (holder of "client-2")');
+            expect(repository.create).not.toHaveBeenCalled();
         });
 
         it('rejects a year that already has a natillera', async () => {
@@ -58,7 +91,7 @@ describe('NatilleraApp', () => {
         });
 
         it('rejects clients that do not exist', async () => {
-            bus.on(GetExistingClientIdsQuery, () => ['client-1']);
+            bus.on(GetClientsByIdsQuery, () => [summary('client-1')]);
 
             const error = await exceptionOf(() => app.create(2026, TERMS, ['client-1', 'client-9']));
 
@@ -137,6 +170,27 @@ describe('NatilleraApp', () => {
             await app.addClientToActive('client-3');
 
             expect(repository.addClient).toHaveBeenCalledWith(active, expect.objectContaining({ value: 'client-3' }));
+            expect(lock.runExclusive).toHaveBeenCalledWith(clientDependencyLockKey(), expect.any(Function));
+        });
+
+        it('adds a dependent whose holder takes part in it', async () => {
+            repository.getActive.mockResolvedValue(aNatillera());
+            holders = { 'client-3': 'client-1' };
+
+            await app.addClientToActive('client-3');
+
+            expect(repository.addClient).toHaveBeenCalled();
+        });
+
+        it('rejects a dependent whose holder does not take part in it', async () => {
+            repository.getActive.mockResolvedValue(aNatillera());
+            holders = { 'client-3': 'client-9' };
+
+            const error = await exceptionOf(() => app.addClientToActive('client-3'));
+
+            expect(error.getStatus()).toBe(HttpStatus.CONFLICT);
+            expect(error.code).toBe(NatilleraErrorCodes.holderMissing);
+            expect(repository.addClient).not.toHaveBeenCalled();
         });
 
         it('does nothing when the client already takes part', async () => {
@@ -149,7 +203,7 @@ describe('NatilleraApp', () => {
 
         it('fails when the client does not exist', async () => {
             repository.getActive.mockResolvedValue(aNatillera());
-            bus.on(GetExistingClientIdsQuery, () => []);
+            bus.on(GetClientsByIdsQuery, () => []);
 
             expect((await exceptionOf(() => app.addClientToActive('client-3'))).getStatus()).toBe(HttpStatus.NOT_FOUND);
         });
@@ -163,7 +217,9 @@ describe('NatilleraApp', () => {
         it('removes the client holding the natillera-client lock', async () => {
             const active = aNatillera();
             repository.getActive.mockResolvedValue(active);
+            const held: string[] = [];
             lock.runExclusive.mockImplementation(async (key: string, work: () => Promise<unknown>) => {
+                held.push(key);
                 expect(repository.removeClient).not.toHaveBeenCalled();
                 const result = await work();
                 expect(repository.removeClient).toHaveBeenCalled();
@@ -172,10 +228,8 @@ describe('NatilleraApp', () => {
 
             await app.removeClientFromActive('client-1');
 
-            expect(lock.runExclusive).toHaveBeenCalledWith(
-                natilleraClientLockKey('natillera-1', 'client-1'),
-                expect.any(Function),
-            );
+            expect(held).toEqual([clientDependencyLockKey(), natilleraClientLockKey('natillera-1', 'client-1')]);
+            expect(bus.sent(GetClientDependentsQuery)[0].holderId).toBe('client-1');
             expect(active.clientIds.map(String)).toEqual(['client-2']);
         });
 
@@ -184,7 +238,30 @@ describe('NatilleraApp', () => {
 
             await app.removeClientFromActive('client-9');
 
-            expect(lock.runExclusive).not.toHaveBeenCalled();
+            expect(lock.runExclusive).toHaveBeenCalledTimes(1);
+            expect(repository.removeClient).not.toHaveBeenCalled();
+        });
+
+        it('removes a holder whose dependents do not take part in it', async () => {
+            repository.getActive.mockResolvedValue(aNatillera());
+            dependents = [summary('client-7', 'client-1')];
+
+            await app.removeClientFromActive('client-1');
+
+            expect(repository.removeClient).toHaveBeenCalled();
+        });
+
+        it('keeps a holder while its dependents take part in it', async () => {
+            repository.getActive.mockResolvedValue(aNatillera({ clientIds: ['client-1', 'client-2', 'client-3'] }));
+            dependents = [summary('client-2', 'client-1'), summary('client-7', 'client-1')];
+
+            const error = await exceptionOf(() => app.removeClientFromActive('client-1'));
+
+            expect(error.getStatus()).toBe(HttpStatus.CONFLICT);
+            expect(error.code).toBe(NatilleraErrorCodes.clientHasDependents);
+            expect(error.message).toContain('"client-2"');
+            expect(error.message).not.toContain('client-7');
+            expect(repository.removeClient).not.toHaveBeenCalled();
         });
 
         it('keeps a client that already contributed', async () => {
@@ -204,6 +281,15 @@ describe('NatilleraApp', () => {
             repository.getActive.mockResolvedValue(aNatillera({ terms: { clientLimit: 2 } }));
 
             expect((await exceptionOf(() => app.ensureActiveAcceptsClient('client-3'))).message).toContain('is full');
+        });
+
+        it('ensures the holder of a client that would join the active natillera takes part in it', async () => {
+            repository.getActive.mockResolvedValue(aNatillera());
+
+            await expect(app.ensureActiveAcceptsClient('client-3', 'client-1')).resolves.toBeUndefined();
+            expect((await exceptionOf(() => app.ensureActiveAcceptsClient('client-3', 'client-9'))).code).toBe(
+                NatilleraErrorCodes.holderMissing,
+            );
         });
 
         it('ensures a natillera accepts a contribution', async () => {
@@ -252,6 +338,16 @@ describe('NatilleraApp', () => {
 
             repository.getActive.mockResolvedValue(aNatillera());
             await expect(app.getActiveSummary()).resolves.toEqual(expect.objectContaining({ id: 'natillera-1' }));
+        });
+
+        it('gives the years of the natilleras a client takes part in without a holder', async () => {
+            repository.getAll.mockResolvedValue([
+                aNatillera({ year: 2026, clientIds: ['client-1', 'client-2'] }),
+                aNatillera({ year: 2025, clientIds: ['client-2'] }),
+                aNatillera({ year: 2024, clientIds: ['client-1'] }),
+            ]);
+
+            await expect(app.getYearsMissingHolder('client-2', 'client-1')).resolves.toEqual([2025]);
         });
 
         it('gives every natillera', async () => {

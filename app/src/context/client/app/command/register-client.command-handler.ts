@@ -19,6 +19,6 @@ export class RegisterClientCommandHandler implements ICommandHandler<RegisterCli
      * @returns The newly registered client.
      */
     public async execute(command: RegisterClientCommand): Promise<Client> {
-        return this._clientApp.register(command.name, command.phone, command.joinActiveNatillera);
+        return this._clientApp.register(command.name, command.phone, command.joinActiveNatillera, command.holderId);
     }
 }

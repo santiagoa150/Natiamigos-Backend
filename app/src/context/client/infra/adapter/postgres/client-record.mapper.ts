@@ -11,7 +11,7 @@ export class ClientRecordMapper {
      * @returns The resulting Client domain entity.
      */
     public create(record: ClientRecord): Client {
-        return Client.create(record.id, record.name, record.phone);
+        return Client.create(record.id, record.name, record.phone, record.holderId);
     }
 
     /**
@@ -24,6 +24,7 @@ export class ClientRecordMapper {
         record.id = domain.id.toString();
         record.name = domain.name.toString();
         record.phone = domain.phone?.toString() ?? null;
+        record.holderId = domain.holderId?.toString() ?? null;
         return record;
     }
 }

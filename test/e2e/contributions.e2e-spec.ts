@@ -113,11 +113,12 @@ describe('Contributions (e2e)', () => {
         expect(response.body).toEqual({
             natilleraId,
             clients: [
-                { id: ana, name: 'Ana', phone: '3001234567', contributions: [] },
+                { id: ana, name: 'Ana', phone: '3001234567', holder: null, contributions: [] },
                 {
                     id: beto,
                     name: 'Beto',
                     phone: null,
+                    holder: null,
                     contributions: [recorded(1, 10_000), recorded(2, 20_000)],
                 },
             ],
@@ -135,7 +136,7 @@ describe('Contributions (e2e)', () => {
 
         expect((await statement().expect(200)).body).toEqual({
             natillera: { id: natilleraId, year: 2026, status: 'ACTIVE', minimumMonthlyContribution: 50_000 },
-            client: { id: ana, name: 'Ana', phone: '3001234567' },
+            client: { id: ana, name: 'Ana', phone: '3001234567', holder: null },
             contributions: [recorded(3, 30_000)],
         });
         await app
@@ -163,7 +164,7 @@ describe('Contributions (e2e)', () => {
 
             expect((await mine(user).expect(200)).body).toEqual(
                 expect.objectContaining({
-                    client: { id: ana, name: 'Ana', phone: '3001234567' },
+                    client: { id: ana, name: 'Ana', phone: '3001234567', holder: null },
                     contributions: [recorded(1, 50_000)],
                 }),
             );

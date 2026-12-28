@@ -5,7 +5,7 @@ import { LOCK_REPOSITORY } from '@shared/domain/port/lock.repository';
 import type { LockRepository } from '@shared/domain/port/lock.repository';
 import { IdValueObject } from '@shared/domain/value-object/id.value-object';
 import { GetClientsByIdsQuery } from '../../client/app/query/get-clients-by-ids.query';
-import type { ClientSummary } from '../../client/app/query/get-clients-by-ids.query';
+import type { ClientHolder, ClientSummary } from '../../client/app/query/get-clients-by-ids.query';
 import { natilleraRafflesLockKey } from '../../natillera/app/natillera-raffles.lock';
 import { GetNatilleraSummaryQuery } from '../../natillera/app/query/get-natillera-summary.query';
 import type { NatilleraSummary } from '../../natillera/app/query/get-natillera-summary.query';
@@ -38,11 +38,13 @@ export interface RaffleDetailParticipant {
     readonly clientId: string;
     /** The name of the client; null if the client context no longer knows it. */
     readonly name: string | null;
+    /** The client it depends on, or null when it depends on no one (or the client context no longer knows it). */
+    readonly holder: ClientHolder | null;
     readonly tickets: number;
 }
 
 /**
- * RaffleDetail is a raffle with its participants, ordered by name.
+ * RaffleDetail is a raffle with its participants, ordered by name with each dependent right below its holder.
  */
 export interface RaffleDetail {
     readonly raffle: Raffle;
@@ -101,9 +103,14 @@ export class RaffleApp {
                 return [];
             }
             tickets.delete(client.id);
-            return [{ clientId: client.id, name: client.name, tickets: count }];
+            return [{ clientId: client.id, name: client.name, holder: client.holder, tickets: count }];
         });
-        const unnamed = [...tickets].map(([clientId, count]) => ({ clientId, name: null, tickets: count }));
+        const unnamed = [...tickets].map(([clientId, count]) => ({
+            clientId,
+            name: null,
+            holder: null,
+            tickets: count,
+        }));
         return { raffle, participants: [...named, ...unnamed] };
     }
 

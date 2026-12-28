@@ -11,7 +11,7 @@ import {
 import { ExceptionResponse } from '@shared/infra/adapter/nestjs/exception.response';
 import { SharedErrorMessages } from '@shared/domain/error/shared-error.constant';
 import { ClientErrorMessages } from '../../../../domain/error/client-error.constant';
-import { ClientResponse } from '../response/client.response';
+import { ClientDetailResponse } from '../response/client-detail.response';
 import { ApiClientAccess, CLIENT_READ_MODULES } from './client-access.swagger';
 
 /**
@@ -35,11 +35,11 @@ export function ApiGetClient(): MethodDecorator {
         ApiClientAccess(CLIENT_READ_MODULES),
         ApiOperation({
             summary:
-                'Finds a client by its identifier, e.g. to show its detail. ' +
+                'Finds a client by its identifier, with its holder and its dependents, e.g. to show its detail. ' +
                 `Requires one of these modules: ${CLIENT_READ_MODULES.join(', ')}.`,
         }),
         ApiParam({ name: 'id', description: 'The identifier of the client.', example: 'b3d9f1e2-...' }),
-        ApiOkResponse({ description: 'The client.', type: ClientResponse }),
+        ApiOkResponse({ description: 'The client.', type: ClientDetailResponse }),
         ApiNotFoundResponse({
             description: 'The client does not exist.',
             schema: errorSchema(HttpStatus.NOT_FOUND, ClientErrorMessages.notFound('b3d9f1e2-...')),

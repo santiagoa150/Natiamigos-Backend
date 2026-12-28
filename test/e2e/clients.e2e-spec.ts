@@ -45,9 +45,10 @@ describe('Clients (e2e)', () => {
             id: expect.any(String) as string,
             name: 'José Gómez',
             phone: '3001234567',
+            holder: null,
             user: null,
         });
-        await get(`/api/clients/${client.id}`).expect(200, client);
+        await get(`/api/clients/${client.id}`).expect(200, { ...client, dependents: [] });
         await get('/api/clients/missing').expect(404);
     });
 
@@ -71,7 +72,9 @@ describe('Clients (e2e)', () => {
                 id,
                 name: 'José María',
                 phone: null,
+                holder: null,
                 user: null,
+                dependents: [],
             });
         await app
             .http()

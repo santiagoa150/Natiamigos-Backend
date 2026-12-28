@@ -79,9 +79,9 @@ describe('RaffleApp', () => {
             const raffle = aRaffle();
             repository.getById.mockResolvedValue(raffle);
             bus.on(GetClientsByIdsQuery, () => [
-                { id: 'client-3', name: 'Ana', phone: null },
-                { id: 'client-1', name: 'Bea', phone: null },
-                { id: 'client-2', name: 'Carla', phone: '3001234567' },
+                { id: 'client-3', name: 'Ana', phone: null, holder: null },
+                { id: 'client-1', name: 'Bea', phone: null, holder: { id: 'client-3', name: 'Ana' } },
+                { id: 'client-2', name: 'Carla', phone: '3001234567', holder: null },
             ]);
 
             const detail = await app.getDetail('natillera-1', 'raffle-1');
@@ -89,25 +89,25 @@ describe('RaffleApp', () => {
             expect(detail.raffle).toBe(raffle);
             expect(bus.sent(GetClientsByIdsQuery)[0].ids).toEqual(['client-1', 'client-2', 'client-3']);
             expect(detail.participants).toEqual([
-                { clientId: 'client-3', name: 'Ana', tickets: 300 },
-                { clientId: 'client-1', name: 'Bea', tickets: 300 },
-                { clientId: 'client-2', name: 'Carla', tickets: 300 },
+                { clientId: 'client-3', name: 'Ana', holder: null, tickets: 300 },
+                { clientId: 'client-1', name: 'Bea', holder: { id: 'client-3', name: 'Ana' }, tickets: 300 },
+                { clientId: 'client-2', name: 'Carla', holder: null, tickets: 300 },
             ]);
         });
 
         it('leaves the clients the client context no longer knows last, without a name', async () => {
             repository.getById.mockResolvedValue(aRaffle());
             bus.on(GetClientsByIdsQuery, () => [
-                { id: 'client-2', name: 'Carla', phone: null },
-                { id: 'client-9', name: 'Not in the raffle', phone: null },
+                { id: 'client-2', name: 'Carla', phone: null, holder: null },
+                { id: 'client-9', name: 'Not in the raffle', phone: null, holder: null },
             ]);
 
             const detail = await app.getDetail('natillera-1', 'raffle-1');
 
             expect(detail.participants).toEqual([
-                { clientId: 'client-2', name: 'Carla', tickets: 300 },
-                { clientId: 'client-1', name: null, tickets: 300 },
-                { clientId: 'client-3', name: null, tickets: 300 },
+                { clientId: 'client-2', name: 'Carla', holder: null, tickets: 300 },
+                { clientId: 'client-1', name: null, holder: null, tickets: 300 },
+                { clientId: 'client-3', name: null, holder: null, tickets: 300 },
             ]);
         });
 

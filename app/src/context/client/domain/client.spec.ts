@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common';
 import { syncExceptionOf } from '@test/support/unit';
 import { Client } from './client';
+import { ClientErrorCodes } from './error/client-error.constant';
 import { ClientNameValueObject } from './value-object/client-name.value-object';
 import { PhoneValueObject } from './value-object/phone.value-object';
 
@@ -36,6 +37,50 @@ describe('Client', () => {
 
         expect(() => client.update('Ana Pérez', 'abc')).toThrow();
         expect(client.name.toString()).toBe('Ana');
+    });
+
+    it('registers and rehydrates clients that depend on no one', () => {
+        expect(Client.register('Ana').holderId).toBeNull();
+        expect(Client.create('client-1', 'Ana', null).isDependent).toBe(false);
+    });
+
+    it('rehydrates a dependent with its holder', () => {
+        const client = Client.create('client-2', 'Luis', null, 'client-1');
+
+        expect(client.holderId?.toString()).toBe('client-1');
+        expect(client.isDependent).toBe(true);
+        expect(client.dependsOn('client-1')).toBe(true);
+        expect(client.dependsOn(null)).toBe(false);
+    });
+
+    it('depends on a holder, and on no one again', () => {
+        const client = Client.create('client-2', 'Luis', null);
+
+        client.dependOn(Client.create('client-1', 'Ana', null));
+        expect(client.dependsOn('client-1')).toBe(true);
+
+        client.becomeIndependent();
+        expect(client.dependsOn(null)).toBe(true);
+    });
+
+    it('cannot depend on itself', () => {
+        const client = Client.create('client-1', 'Ana', null);
+
+        const error = syncExceptionOf(() => client.dependOn(Client.create('client-1', 'Ana', null)));
+
+        expect(error.getStatus()).toBe(HttpStatus.BAD_REQUEST);
+        expect(error.code).toBe(ClientErrorCodes.selfHolder);
+        expect(client.isDependent).toBe(false);
+    });
+
+    it('cannot depend on a dependent', () => {
+        const client = Client.create('client-3', 'Sol', null);
+
+        const error = syncExceptionOf(() => client.dependOn(Client.create('client-2', 'Luis', null, 'client-1')));
+
+        expect(error.getStatus()).toBe(HttpStatus.CONFLICT);
+        expect(error.code).toBe(ClientErrorCodes.holderIsDependent);
+        expect(client.isDependent).toBe(false);
     });
 
     it.each(['A', ' A ', 'x'.repeat(101), 42])('rejects the name %p', (name) => {

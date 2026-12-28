@@ -19,6 +19,6 @@ export class EnsureActiveNatilleraAcceptsClientQueryHandler implements IQueryHan
      * @throws Exception (409) if the client could not join the active natillera.
      */
     public async execute(query: EnsureActiveNatilleraAcceptsClientQuery): Promise<void> {
-        await this._natilleraApp.ensureActiveAcceptsClient(query.clientId);
+        await this._natilleraApp.ensureActiveAcceptsClient(query.clientId, query.holderId);
     }
 }

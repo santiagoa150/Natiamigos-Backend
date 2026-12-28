@@ -11,7 +11,7 @@ import {
 } from '@nestjs/swagger';
 import { ExceptionResponse } from '@shared/infra/adapter/nestjs/exception.response';
 import { SharedErrorMessages } from '@shared/domain/error/shared-error.constant';
-import { NatilleraErrorMessages } from '../../../../domain/error/natillera-error.constant';
+import { NatilleraErrorCodes, NatilleraErrorMessages } from '../../../../domain/error/natillera-error.constant';
 import { NatilleraResponse } from '../response/natillera.response';
 import { ApiNatilleraAccess } from './natillera-access.swagger';
 
@@ -35,8 +35,8 @@ function errorSchema(statusCode: HttpStatus, message?: string): object {
 /**
  * Builds a Swagger example of an error response.
  */
-function example(summary: string, statusCode: HttpStatus, message: string): object {
-    return { summary, value: { success: false, statusCode, message } };
+function example(summary: string, statusCode: HttpStatus, message: string, code?: string): object {
+    return { summary, value: { success: false, statusCode, message, ...(code ? { code } : {}) } };
 }
 
 /**
@@ -48,7 +48,8 @@ export function ApiAddClientToActiveNatillera(): MethodDecorator {
         ApiOperation({
             summary:
                 'Adds a client to the active natillera, if it is not full. Adding a client that already takes part in ' +
-                'it changes nothing. Requires the NATILLERA module.',
+                'it changes nothing. A client that depends on another one joins only when its holder takes part in it. ' +
+                'Requires the NATILLERA module.',
         }),
         ApiNatilleraAccess(),
         ApiParam({ name: 'clientId', description: 'The identifier of the client.', example: 'b3d9f1e2-...' }),
@@ -58,7 +59,7 @@ export function ApiAddClientToActiveNatillera(): MethodDecorator {
             schema: errorSchema(HttpStatus.NOT_FOUND, NatilleraErrorMessages.clientsNotFound(['b3d9f1e2-...'])),
         }),
         ApiConflictResponse({
-            description: 'No natillera is active, or it is full.',
+            description: `No natillera is active, it is full, or the client's holder does not take part in it (code ${NatilleraErrorCodes.holderMissing}).`,
             content: {
                 'application/json': {
                     schema: errorSchema(HttpStatus.CONFLICT),
@@ -72,6 +73,12 @@ export function ApiAddClientToActiveNatillera(): MethodDecorator {
                             'Natillera full',
                             HttpStatus.CONFLICT,
                             NatilleraErrorMessages.clientLimitReached(2026, 30),
+                        ),
+                        holderMissing: example(
+                            'Holder not in the natillera',
+                            HttpStatus.CONFLICT,
+                            NatilleraErrorMessages.holderNotJoined('b3d9f1e2-...', 'a7c1d2e3-...', 2026),
+                            NatilleraErrorCodes.holderMissing,
                         ),
                     },
                 },

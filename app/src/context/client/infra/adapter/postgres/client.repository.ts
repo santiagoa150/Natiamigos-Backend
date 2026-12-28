@@ -11,13 +11,30 @@ import { ClientRepository, ClientSearch } from '../../../domain/port/client.repo
 import { ClientRecordMapper } from './client-record.mapper';
 import { ClientRecord } from './client.entity';
 
+/** How people read names: ignoring case and accents ("ana" before "Zoe", "Álvaro" near "Alba"). */
+const sortName = (name: string): string => `lower(unaccent(${name}))`;
+
 /**
- * Orders the clients as people read names: ignoring case and accents ("ana" before "Zoe", "Álvaro" near "Alba").
+ * Orders the clients as people read names, keeping each dependent right below its holder: the holders and the clients
+ * without dependents by their names, and the dependents of a holder after it, by their names too. A dependent whose
+ * holder is not listed goes by its own name.
+ * @param query - The query of the clients, aliased "client".
+ * @param listed - The condition, on the alias "holder", that the holder is among the listed clients; the same filter
+ * the clients have. Its parameters are those of the query.
  */
-function orderByName(query: SelectQueryBuilder<ClientRecord>): SelectQueryBuilder<ClientRecord> {
+function orderByName(query: SelectQueryBuilder<ClientRecord>, listed: string | null): SelectQueryBuilder<ClientRecord> {
+    const holder = (column: string): string =>
+        `(SELECT "holder"."${column}" FROM "clients" "holder" WHERE "holder"."id" = "client"."holder_id"` +
+        `${listed === null ? '' : ` AND ${listed}`})`;
     return query
-        .addSelect('lower(unaccent(client.name))', 'sort_name')
-        .orderBy('sort_name', 'ASC')
+        .addSelect(sortName(`coalesce(${holder('name')}, "client"."name")`), 'sort_family_name')
+        .addSelect(`coalesce(${holder('id')}, "client"."id")`, 'sort_family_id')
+        .addSelect(`${holder('id')} IS NOT NULL`, 'sort_dependent')
+        .addSelect(sortName('"client"."name"'), 'sort_name')
+        .orderBy('sort_family_name', 'ASC')
+        .addOrderBy('sort_family_id', 'ASC')
+        .addOrderBy('sort_dependent', 'ASC')
+        .addOrderBy('sort_name', 'ASC')
         .addOrderBy('client.id', 'ASC');
 }
 
@@ -49,8 +66,20 @@ export class PostgresClientRepository implements ClientRepository {
      */
     public async update(client: Client): Promise<void> {
         try {
-            const { id, ...changes } = this._mapper.normalize(client);
-            await this._repository.update({ id }, changes);
+            const { id, name, phone } = this._mapper.normalize(client);
+            await this._repository.update({ id }, { name, phone });
+        } catch (error) {
+            throw new Exception(SharedErrorMessages.unexpectedDatabaseError(), HttpStatus.INTERNAL_SERVER_ERROR, error);
+        }
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public async updateHolder(client: Client): Promise<void> {
+        try {
+            const { id, holderId } = this._mapper.normalize(client);
+            await this._repository.update({ id }, { holderId });
         } catch (error) {
             throw new Exception(SharedErrorMessages.unexpectedDatabaseError(), HttpStatus.INTERNAL_SERVER_ERROR, error);
         }
@@ -71,7 +100,7 @@ export class PostgresClientRepository implements ClientRepository {
     /**
      * @inheritDoc
      * The name is matched ignoring case and accents ("jose" finds "José"); the phone, by its digits. The clients are
-     * ordered by name the same way.
+     * ordered by name the same way, each dependent right below its holder when the holder matches too.
      */
     public async search({ pagination, text, ids }: ClientSearch): Promise<Page<Client>> {
         const page = { page: pagination.page, pageSize: pagination.pageSize };
@@ -81,8 +110,10 @@ export class PostgresClientRepository implements ClientRepository {
 
         try {
             const query = this._repository.createQueryBuilder('client');
+            const listed: string[] = [];
             if (ids !== null) {
                 query.andWhere('client.id IN (:...ids)', { ids });
+                listed.push('"holder"."id" IN (:...ids)');
             }
             if (text !== null) {
                 const digits = text.replace(/\D/g, '');
@@ -96,9 +127,11 @@ export class PostgresClientRepository implements ClientRepository {
                         }
                     }),
                 );
+                const phone = digits === '' ? '' : ' OR "holder"."phone" LIKE :phone';
+                listed.push(`(unaccent("holder"."name") ILIKE unaccent(:name)${phone})`);
             }
 
-            const [records, total] = await orderByName(query)
+            const [records, total] = await orderByName(query, listed.length === 0 ? null : listed.join(' AND '))
                 .skip(pagination.offset)
                 .take(pagination.pageSize)
                 .getManyAndCount();
@@ -114,7 +147,22 @@ export class PostgresClientRepository implements ClientRepository {
     public async getByIds(ids: readonly string[]): Promise<Client[]> {
         try {
             const query = this._repository.createQueryBuilder('client').where('client.id IN (:...ids)', { ids });
-            const records = await orderByName(query).getMany();
+            const records = await orderByName(query, '"holder"."id" IN (:...ids)').getMany();
+            return records.map((record) => this._mapper.create(record));
+        } catch (error) {
+            throw new Exception(SharedErrorMessages.unexpectedDatabaseError(), HttpStatus.INTERNAL_SERVER_ERROR, error);
+        }
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public async getDependents(holderId: IdValueObject): Promise<Client[]> {
+        try {
+            const query = this._repository
+                .createQueryBuilder('client')
+                .where('client.holderId = :holderId', { holderId: holderId.toString() });
+            const records = await orderByName(query, null).getMany();
             return records.map((record) => this._mapper.create(record));
         } catch (error) {
             throw new Exception(SharedErrorMessages.unexpectedDatabaseError(), HttpStatus.INTERNAL_SERVER_ERROR, error);

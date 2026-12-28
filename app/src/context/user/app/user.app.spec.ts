@@ -1,10 +1,13 @@
 import { HttpStatus } from '@nestjs/common';
 import type { CryptoRepository } from '@shared/domain/port/crypto.repository';
+import type { LockRepository } from '@shared/domain/port/lock.repository';
 import { Exception } from '@shared/domain/error/exception';
 import type { IdValueObject } from '@shared/domain/value-object/id.value-object';
 import { aUser } from '@test/support/builders';
 import { exceptionOf, fakeBus, mockOf } from '@test/support/unit';
 import type { FakeBus, Mocked } from '@test/support/unit';
+import { clientDependencyLockKey } from '../../client/app/client-dependency.lock';
+import { GetClientsByIdsQuery } from '../../client/app/query/get-clients-by-ids.query';
 import { GetExistingClientIdsQuery } from '../../client/app/query/get-existing-client-ids.query';
 import { EnsureRoleExistsQuery } from '../../role/app/query/ensure-role-exists.query';
 import type { UserRepository } from '../domain/port/user.repository';
@@ -28,7 +31,9 @@ describe('UserApp', () => {
     let repository: Mocked<UserRepository>;
     let crypto: Mocked<CryptoRepository>;
     let bus: FakeBus;
+    let lock: Mocked<LockRepository>;
     let app: UserApp;
+    let holderOf: Record<string, string>;
 
     beforeEach(() => {
         repository = mockOf<UserRepository>(
@@ -50,8 +55,21 @@ describe('UserApp', () => {
                     throw new Exception('unknown role', HttpStatus.BAD_REQUEST);
                 }
             })
-            .on(GetExistingClientIdsQuery, (query) => query.ids.filter((id) => id.startsWith('client-')));
-        app = new UserApp(repository, crypto, bus as never);
+            .on(GetExistingClientIdsQuery, (query) => query.ids.filter((id) => id.startsWith('client-')))
+            .on(GetClientsByIdsQuery, (query) =>
+                query.ids
+                    .filter((id) => id.startsWith('client-'))
+                    .map((id) => ({
+                        id,
+                        name: id,
+                        phone: null,
+                        holder: holderOf[id] ? { id: holderOf[id], name: holderOf[id] } : null,
+                    })),
+            );
+        holderOf = {};
+        lock = mockOf<LockRepository>('runExclusive');
+        lock.runExclusive.mockImplementation((_key: string, work: () => Promise<unknown>) => work());
+        app = new UserApp(repository, crypto, bus as never, lock);
     });
 
     it('registers a user with the hash of its password, once the role context accepts its role', async () => {
@@ -163,9 +181,19 @@ describe('UserApp', () => {
         it('links an unlinked user to a client without user', async () => {
             const user = await app.linkToClient('client-1', 'user-1', 'admin-1');
 
-            expect(bus.sent(GetExistingClientIdsQuery)[0].ids).toEqual(['client-1']);
+            expect(bus.sent(GetClientsByIdsQuery)[0].ids).toEqual(['client-1']);
             expect(user.clientId?.toString()).toBe('client-1');
             expect(repository.linkClient).toHaveBeenCalledWith(user);
+            expect(lock.runExclusive).toHaveBeenCalledWith(clientDependencyLockKey(), expect.any(Function));
+        });
+
+        it('rejects a client that depends on another one', async () => {
+            holderOf = { 'client-1': 'client-0' };
+
+            const error = await exceptionOf(() => app.linkToClient('client-1', 'user-1', 'admin-1'));
+
+            expect([error.getStatus(), error.code]).toEqual([HttpStatus.CONFLICT, 'CLIENT_IS_DEPENDENT']);
+            expect(repository.linkClient).not.toHaveBeenCalled();
         });
 
         it('changes nothing when they are already linked', async () => {

@@ -7,9 +7,9 @@ import {
     RequireSystemModule,
     SystemModuleAccessGuard,
 } from '../../../../system-module/infra/adapter/nestjs/system-module-access.guard';
-import type { ClientStatement } from '../../../app/contribution.app';
+import type { UserStatement } from '../../../app/contribution.app';
 import { GetUserStatementQuery } from '../../../app/query/get-user-statement.query';
-import { ClientStatementResponse } from './response/client-statement.response';
+import { UserStatementResponse } from './response/user-statement.response';
 import { SAVINGS_MODULE } from './swagger/contribution-access.swagger';
 import { ApiGetUserStatement } from './swagger/get-client-statement.swagger';
 
@@ -28,16 +28,17 @@ export class UserContributionController {
     constructor(private readonly _queryBus: QueryBus) {}
 
     /**
-     * Finds what the client the authenticated user is linked to contributed to the active natillera.
+     * Finds what the client the authenticated user is linked to, and the clients that depend on it, contributed to the
+     * active natillera.
      * @param request - The request, whose access token was already validated by the JwtAuthGuard.
      */
     @Get()
     @HttpCode(HttpStatus.OK)
     @ApiGetUserStatement()
-    public async getOwn(@Req() request: AuthenticatedRequest): Promise<ClientStatementResponse> {
-        const statement = await this._queryBus.execute<GetUserStatementQuery, ClientStatement>(
+    public async getOwn(@Req() request: AuthenticatedRequest): Promise<UserStatementResponse> {
+        const statement = await this._queryBus.execute<GetUserStatementQuery, UserStatement>(
             new GetUserStatementQuery(request.user.sub),
         );
-        return ClientStatementResponse.fromDomain(statement);
+        return UserStatementResponse.fromUserStatement(statement);
     }
 }

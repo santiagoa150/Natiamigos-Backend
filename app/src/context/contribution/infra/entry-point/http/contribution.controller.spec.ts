@@ -3,7 +3,7 @@ import { aContribution, RECORDED_AT, RECORDED_BY } from '@test/support/builders'
 import { fakeBus } from '@test/support/unit';
 import { ClearContributionCommand } from '../../../app/command/clear-contribution.command';
 import { RecordContributionCommand } from '../../../app/command/record-contribution.command';
-import type { ClientStatement, Consolidated } from '../../../app/contribution.app';
+import type { ClientStatement, Consolidated, UserStatement } from '../../../app/contribution.app';
 import { GetClientStatementQuery } from '../../../app/query/get-client-statement.query';
 import { GetConsolidatedQuery } from '../../../app/query/get-consolidated.query';
 import { GetUserStatementQuery } from '../../../app/query/get-user-statement.query';
@@ -11,7 +11,8 @@ import type { AuthenticatedRequest } from '../../../../auth/infra/adapter/nestjs
 import { ContributionController } from './contribution.controller';
 import { UserContributionController } from './user-contribution.controller';
 
-const CLIENT = { id: 'client-1', name: 'Ana', phone: null };
+const CLIENT = { id: 'client-1', name: 'Ana', phone: null, holder: null };
+const DEPENDENT = { id: 'client-2', name: 'Luz', phone: null, holder: { id: 'client-1', name: 'Ana' } };
 const AUDIT = {
     createdAt: RECORDED_AT.toISOString(),
     createdBy: RECORDED_BY,
@@ -94,11 +95,18 @@ describe('ContributionController', () => {
 });
 
 describe('UserContributionController', () => {
-    it("gives the statement of the user's own client", async () => {
-        const queries = fakeBus().on(GetUserStatementQuery, () => STATEMENT);
+    it("gives the statement of the user's own client, with its dependents'", async () => {
+        const statement: UserStatement = {
+            ...STATEMENT,
+            dependents: [{ ...STATEMENT, client: DEPENDENT, contributions: [] }],
+        };
+        const queries = fakeBus().on(GetUserStatementQuery, () => statement);
         const controller = new UserContributionController(queries);
 
-        expect(await controller.getOwn(REQUEST)).toEqual(STATEMENT_RESPONSE);
+        expect(await controller.getOwn(REQUEST)).toEqual({
+            ...STATEMENT_RESPONSE,
+            dependents: [{ ...STATEMENT_RESPONSE, client: DEPENDENT, contributions: [] }],
+        });
         expect(queries.sent(GetUserStatementQuery)[0].userId).toBe('user-2');
     });
 });

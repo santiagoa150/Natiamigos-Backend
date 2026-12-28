@@ -11,7 +11,7 @@ import {
 } from '@nestjs/swagger';
 import { ExceptionResponse } from '@shared/infra/adapter/nestjs/exception.response';
 import { SharedErrorMessages } from '@shared/domain/error/shared-error.constant';
-import { NatilleraErrorMessages } from '../../../../domain/error/natillera-error.constant';
+import { NatilleraErrorCodes, NatilleraErrorMessages } from '../../../../domain/error/natillera-error.constant';
 import { NatilleraStatus } from '../../../../domain/value-object/natillera-status.value-object';
 import { MAX_TICKET_BOOKS } from '../../../../domain/value-object/ticket-book-count.value-object';
 import { MAX_TICKET_PRICE } from '../../../../domain/value-object/ticket-price.value-object';
@@ -130,6 +130,17 @@ export function ApiCreateNatillera(): MethodDecorator {
                                 success: false,
                                 statusCode: HttpStatus.BAD_REQUEST,
                                 message: NatilleraErrorMessages.clientsNotFound(['b3d9f1e2-...']),
+                            },
+                        },
+                        holderMissing: {
+                            summary: 'A dependent without its holder',
+                            value: {
+                                success: false,
+                                statusCode: HttpStatus.BAD_REQUEST,
+                                message: NatilleraErrorMessages.holdersMissing([
+                                    { clientId: 'b3d9f1e2-...', holderId: 'a7c1d2e3-...' },
+                                ]),
+                                code: NatilleraErrorCodes.holderMissing,
                             },
                         },
                     },

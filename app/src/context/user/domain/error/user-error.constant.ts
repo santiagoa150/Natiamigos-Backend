@@ -13,6 +13,9 @@ export const UserErrorMessages = {
         `The user "${email}" is already linked to another client. Unlink it from that client first.`,
     clientAlreadyLinked: (clientId: string): string =>
         `The client "${clientId}" is already linked to another user. Unlink that user first.`,
+    clientIsDependent: (clientId: string, holderId: string): string =>
+        `The client "${clientId}" depends on "${holderId}", so it cannot be linked to a user: the user of its holder ` +
+        'sees its contributions.',
     invalidSearch: (max: number): string => `The search text is too long. It must have at most ${max} characters.`,
 };
 
@@ -24,4 +27,6 @@ export const UserErrorCodes = {
     userAlreadyLinked: 'USER_ALREADY_LINKED',
     /** The client is already linked to another user. */
     clientAlreadyLinked: 'CLIENT_ALREADY_LINKED',
+    /** The client depends on another one, so it cannot be linked to a user. */
+    clientIsDependent: 'CLIENT_IS_DEPENDENT',
 };

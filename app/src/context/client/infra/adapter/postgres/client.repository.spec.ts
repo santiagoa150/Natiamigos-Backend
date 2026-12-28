@@ -31,6 +31,11 @@ function conditionsOf(brackets: Brackets): unknown[][] {
     return calls;
 }
 
+/** The SQL of the holder subqueries the order was built with: the first addSelect, which names the family. */
+function familyOrderOf(builder: Record<string, jest.Mock>): string {
+    return (builder.addSelect.mock.calls as [string, string][]).find(([, alias]) => alias === 'sort_family_name')![0];
+}
+
 describe('PostgresClientRepository', () => {
     const record = new ClientRecordMapper().normalize(aClient());
     let builder: Record<string, jest.Mock>;
@@ -53,12 +58,35 @@ describe('PostgresClientRepository', () => {
         typeorm.createQueryBuilder.mockReturnValue(builder);
     });
 
-    it('creates and updates clients', async () => {
-        await repository.create(aClient());
-        await repository.update(aClient('client-1', 'Ana Pérez', null));
+    it('creates and updates clients, leaving the holder out of the update', async () => {
+        await repository.create(aClient('client-2', 'Luis', null, 'client-1'));
+        await repository.update(aClient('client-1', 'Ana Pérez', null, 'client-0'));
 
-        expect(typeorm.insert).toHaveBeenCalledWith(expect.objectContaining({ id: 'client-1', phone: '3001234567' }));
+        expect(typeorm.insert).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 'client-2', phone: null, holderId: 'client-1' }),
+        );
         expect(typeorm.update).toHaveBeenCalledWith({ id: 'client-1' }, { name: 'Ana Pérez', phone: null });
+    });
+
+    it('updates only the holder of a client', async () => {
+        await repository.updateHolder(aClient('client-2', 'Luis', null, 'client-1'));
+        await repository.updateHolder(aClient('client-2', 'Luis', null));
+
+        expect(typeorm.update).toHaveBeenNthCalledWith(1, { id: 'client-2' }, { holderId: 'client-1' });
+        expect(typeorm.update).toHaveBeenNthCalledWith(2, { id: 'client-2' }, { holderId: null });
+    });
+
+    it('reads the dependents of a client, ordered by name', async () => {
+        typeorm.findOneBy.mockResolvedValue(null);
+        builder.getMany.mockResolvedValue([
+            new ClientRecordMapper().normalize(aClient('client-2', 'Luis', null, 'client-1')),
+        ]);
+
+        const dependents = await repository.getDependents(new IdValueObject('client-1'));
+
+        expect(dependents.map((dependent) => dependent.holderId?.toString())).toEqual(['client-1']);
+        expect(builder.where).toHaveBeenCalledWith('client.holderId = :holderId', { holderId: 'client-1' });
+        expect(builder.addSelect).toHaveBeenCalledWith('lower(unaccent("client"."name"))', 'sort_name');
     });
 
     it('reads a client by id, or null', async () => {
@@ -72,7 +100,18 @@ describe('PostgresClientRepository', () => {
         const page = await repository.search({ pagination, text: null, ids: null });
 
         expect(page).toEqual({ items: [expect.anything()], total: 11, page: 2, pageSize: 10 });
-        expect(builder.addSelect).toHaveBeenCalledWith('lower(unaccent(client.name))', 'sort_name');
+        expect(builder.addSelect).toHaveBeenCalledWith('lower(unaccent("client"."name"))', 'sort_name');
+        expect(familyOrderOf(builder)).toBe(
+            'lower(unaccent(coalesce((SELECT "holder"."name" FROM "clients" "holder" WHERE "holder"."id" = ' +
+                '"client"."holder_id"), "client"."name")))',
+        );
+        expect((builder.orderBy.mock.calls as unknown[][])[0]).toEqual(['sort_family_name', 'ASC']);
+        expect((builder.addOrderBy.mock.calls as unknown[][]).map(([column]) => column)).toEqual([
+            'sort_family_id',
+            'sort_dependent',
+            'sort_name',
+            'client.id',
+        ]);
         expect(builder.skip).toHaveBeenCalledWith(10);
         expect(builder.take).toHaveBeenCalledWith(10);
         expect(builder.andWhere).not.toHaveBeenCalled();
@@ -87,12 +126,17 @@ describe('PostgresClientRepository', () => {
             ['where', 'unaccent(client.name) ILIKE unaccent(:name)', { name: '%50\\%\\_a\\\\ 300%' }],
             ['orWhere', 'client.phone LIKE :phone', { phone: '%50300%' }],
         ]);
+        expect(familyOrderOf(builder)).toContain(
+            'AND "holder"."id" IN (:...ids) AND (unaccent("holder"."name") ILIKE unaccent(:name) OR ' +
+                '"holder"."phone" LIKE :phone))',
+        );
     });
 
     it('does not search the phone when the text has no digits', async () => {
         await repository.search({ pagination, text: 'ana', ids: null });
 
         expect(conditionsOf((builder.andWhere.mock.calls as unknown[][])[0][0] as Brackets)).toHaveLength(1);
+        expect(familyOrderOf(builder)).toContain('AND (unaccent("holder"."name") ILIKE unaccent(:name)))');
     });
 
     it('gives an empty page without querying when no client can match', async () => {
@@ -108,6 +152,7 @@ describe('PostgresClientRepository', () => {
     it('reads clients by ids ordered by name', async () => {
         expect(await repository.getByIds(['client-1'])).toHaveLength(1);
         expect(builder.where).toHaveBeenCalledWith('client.id IN (:...ids)', { ids: ['client-1'] });
+        expect(familyOrderOf(builder)).toContain('AND "holder"."id" IN (:...ids))');
     });
 
     it('gives which of the ids exist', async () => {
@@ -119,6 +164,8 @@ describe('PostgresClientRepository', () => {
     it.each<[string, () => Promise<unknown>]>([
         ['create', () => repository.create(aClient())],
         ['update', () => repository.update(aClient())],
+        ['updateHolder', () => repository.updateHolder(aClient())],
+        ['getDependents', () => repository.getDependents(new IdValueObject('client-1'))],
         ['getById', () => repository.getById(new IdValueObject('client-1'))],
         ['search', () => repository.search({ pagination, text: null, ids: null })],
         ['getByIds', () => repository.getByIds(['client-1'])],

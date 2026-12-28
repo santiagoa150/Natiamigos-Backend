@@ -3,6 +3,7 @@ import type { LockRepository } from '@shared/domain/port/lock.repository';
 import { aContribution, aUserSummary } from '@test/support/builders';
 import { exceptionOf, fakeBus, mockOf } from '@test/support/unit';
 import type { FakeBus, Mocked } from '@test/support/unit';
+import { GetClientDependentsQuery } from '../../client/app/query/get-client-dependents.query';
 import { GetClientsByIdsQuery } from '../../client/app/query/get-clients-by-ids.query';
 import type { ClientSummary } from '../../client/app/query/get-clients-by-ids.query';
 import { natilleraClientLockKey } from '../../natillera/app/natillera-client.lock';
@@ -16,8 +17,10 @@ import type { Contribution } from '../domain/contribution';
 import type { ContributionRepository } from '../domain/port/contribution.repository';
 import { ContributionApp } from './contribution.app';
 
-const ANA: ClientSummary = { id: 'client-1', name: 'Ana', phone: null };
-const BETO: ClientSummary = { id: 'client-2', name: 'Beto', phone: '3001234567' };
+const ANA: ClientSummary = { id: 'client-1', name: 'Ana', phone: null, holder: null };
+const BETO: ClientSummary = { id: 'client-2', name: 'Beto', phone: '3001234567', holder: null };
+const LUZ: ClientSummary = { id: 'client-3', name: 'Luz', phone: null, holder: { id: 'client-1', name: 'Ana' } };
+const SOL: ClientSummary = { id: 'client-4', name: 'Sol', phone: null, holder: { id: 'client-1', name: 'Ana' } };
 const SUMMARY: NatilleraSummary = {
     id: 'natillera-1',
     year: 2026,
@@ -48,6 +51,7 @@ describe('ContributionApp', () => {
             .on(GetNatilleraSummaryQuery, () => SUMMARY)
             .on(GetActiveNatilleraSummaryQuery, () => SUMMARY)
             .on(GetUserSummaryQuery, () => aUserSummary({ clientId: 'client-1' }))
+            .on(GetClientDependentsQuery, () => [])
             .on(EnsureNatilleraAcceptsContributionQuery, () => undefined);
         lock = mockOf<LockRepository>('runExclusive');
         lock.runExclusive.mockImplementation((_key: string, work: () => Promise<unknown>) => work());
@@ -116,7 +120,30 @@ describe('ContributionApp', () => {
         it("gives the statement of the user's client in the active natillera", async () => {
             repository.getByClient.mockResolvedValue([]);
 
-            expect((await app.getStatementOfUser('user-1')).client).toBe(ANA);
+            const statement = await app.getStatementOfUser('user-1');
+
+            expect(statement.client).toBe(ANA);
+            expect(statement.dependents).toEqual([]);
+        });
+
+        it('gives the statements of the dependents of the client that take part in the natillera', async () => {
+            bus.on(GetActiveNatilleraSummaryQuery, () => ({ ...SUMMARY, clientIds: ['client-1', 'client-3'] }));
+            bus.on(GetClientDependentsQuery, () => [LUZ, SOL]);
+            const luz = [aContribution(1, 30_000, 'client-3')];
+            repository.getByClient.mockImplementation((_natilleraId: unknown, clientId: { toString(): string }) =>
+                Promise.resolve(clientId.toString() === 'client-3' ? luz : []),
+            );
+
+            const statement = await app.getStatementOfUser('user-1');
+
+            expect(bus.sent(GetClientDependentsQuery)[0].holderId).toBe('client-1');
+            expect(statement.dependents).toEqual([
+                {
+                    natillera: expect.objectContaining({ id: 'natillera-1' }) as unknown,
+                    client: LUZ,
+                    contributions: luz,
+                },
+            ]);
         });
 
         it.each<[string, (bus: FakeBus) => void, string]>([
